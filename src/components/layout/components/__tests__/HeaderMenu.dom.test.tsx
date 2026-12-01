@@ -188,7 +188,10 @@ describe('HeaderMenu collapse (CSS only)', () => {
     );
     // isMobileOrTablet ⇔ width < BREAKPOINT_THRESHOLDS.laptop (getBreakpointFromWidth).
     expect(css).toContain(`@media (width < ${BREAKPOINT_THRESHOLDS.laptop}px)`);
-    expect(css.match(/@media \(/g)).toHaveLength(1);
+    // Every media query of the file is that one split (HeaderPriorityMenu's burger uses it too).
+    for (const query of css.match(/@media \([^)]*\)/g) ?? []) {
+      expect(query).toMatch(new RegExp(`width (<|>=) ${BREAKPOINT_THRESHOLDS.laptop}px`));
+    }
     expect(css).toMatch(/\.dndev-header-menu-inline\s*{\s*display: contents;/);
     expect(css).toMatch(/\.dndev-header-menu-burger\s*{\s*display: none;/);
   });
@@ -225,12 +228,14 @@ describe('HeaderMenu nested popups', () => {
     );
     const { burger, panel } = openBurger(container);
     const language = panel.querySelector<HTMLButtonElement>(
-      'button[aria-label="Change Language"]'
+      'button[aria-label="Change language"]'
     );
     if (!language) throw new Error('Missing language trigger');
     press(language);
     expect(isOpen(language)).toBe(true);
     expect(isOpen(burger)).toBe(true);
+    // End-aligned on its button: the list stays inside the panel's end edge.
+    expect(popupOf(language).closest('[data-align]')?.getAttribute('data-align')).toBe('end');
     press(byText(popupOf(language), '[role="menuitem"]', 'English'));
     expect(env.changeLanguage).toHaveBeenCalledWith('en');
     expect(isOpen(burger)).toBe(false);

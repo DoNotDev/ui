@@ -25,6 +25,7 @@ import { DnDevLayout } from '../internal/layout/DnDevLayout';
 import { UIProviders } from '../internal/providers/UIProviders';
 import { AuthReturnTo } from '../routing/AuthReturnTo';
 import { PasswordResetCallback } from '../utils/useAuthSafe';
+import { ChatBot } from '../utils/useChatbotSafe';
 
 // Only lazy load non-critical components (not in render path)
 const AutoMetaTags = lazy(() =>
@@ -276,6 +277,9 @@ export function RootLayout({ layout }: RootDnDevLayoutProps) {
             <PWAUpdateNotification />
             <RedirectOverlay />
           </Suspense>
+
+          {/* Decision-tree bot: only with appConfig.ai.chatbot (lazy chunk, own boundary) */}
+          <ChatBot />
         </FrameworkReadySignal>
       </UIProviders>
     </QueryProviders>

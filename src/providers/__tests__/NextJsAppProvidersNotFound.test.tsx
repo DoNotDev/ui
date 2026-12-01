@@ -70,6 +70,7 @@ vi.mock('../../internal/providers/SentryInitializer', () => ({
 vi.mock('../../internal/providers/UIProviders', () => ({ UIProviders: Pass }));
 vi.mock('../../routing/AuthReturnTo', () => ({ AuthReturnTo: Empty }));
 vi.mock('../../utils/useAuthSafe', () => ({ PasswordResetCallback: Empty }));
+vi.mock('../../utils/useChatbotSafe', () => ({ ChatBot: Empty }));
 
 import { NotFoundDocument } from '../../routing/NotFoundDocument';
 import { NextJsAppProviders } from '../NextJsAppProviders';

@@ -850,12 +850,15 @@ footer[role='contentinfo'] {
   display: flex;
   align-items: center;
   padding: 0;
+  /* --footer-background: optional theme token, the footer's surface (custom footers too).
+     Unset = transparent (custom) / var(--background) (slotted, below). */
+  background: var(--footer-background, transparent);
 }
 
 /* Footer sizing + visual polish - slotted mode only (custom mode owns its own visuals) */
 footer[role='contentinfo']:not([data-custom]) {
   min-height: var(--footer-height);
-  background: var(--background);
+  background: var(--footer-background, var(--background));
   border-top: var(--border-hairline) solid var(--border);
 
   & > * {
@@ -977,12 +980,40 @@ footer[role='contentinfo']:not([data-custom]) a:not(.dndev-interactive):hover {
   padding-block-end: var(--action-bar-height, 0px);
 }
 
-/* WCAG 2.2 SC 2.4.11 Focus Not Obscured (Minimum), technique C43 (CSS scroll-padding):
+/* WCAG 2.2 SC 2.4.11 / 2.4.12 Focus Not Obscured, technique C43 (CSS scroll-padding):
    main, the page's only scroll container, keeps an element focused by the keyboard
    (a DataTable cell, a list entry's target) scrolled into view above the shown
-   ActionBar (fixed, portalled), whose height it reads from the same property. */
+   ActionBar and the bottom Floating controls (fixed, portalled: a back link, the chat
+   launcher), whose block sizes they publish on <html>.
+   The end of main reserves the bottom Floating controls too: scrolled to the end, the
+   last content (a footer inside main, the end of a page without one) sits above them,
+   never under them.
+   --main-sticky-block-end: the `bottom` a `position: sticky` bar inside main uses to stick
+   to the screen's bottom edge. A sticky box stops at the scroll container's padding edge,
+   so with `bottom: 0` it floated the reserve's height above the screen bottom, page
+   content showing under it. Unset outside main (a Sheet body), where 0 is right.
+   --main-sticky-inline-end / -start: the padding such a bar keeps so its controls never sit
+   under a bottom-end / bottom-start Floating control (0 without one). */
 main[role='main'] {
-  scroll-padding-block-end: var(--action-bar-height, 0px);
+  scroll-padding-block-end: calc(
+    var(--action-bar-height, 0px) + var(--floating-block-end-size, 0px)
+  );
+  padding-block-end: var(--floating-block-end-size, 0px);
+  --main-sticky-block-end: calc(-1 * var(--floating-block-end-size, 0px));
+  --main-sticky-inline-end: var(--floating-inline-end-size, 0px);
+  --main-sticky-inline-start: var(--floating-inline-start-size, 0px);
+}
+
+/* A footer inside main closes the page: it takes the reserve as its own block-end padding,
+   so its surface (--footer-background) reaches the screen's bottom edge instead of a band
+   of page background under it. main then has no block-end padding to compensate: a sticky
+   bar sticks with `bottom: 0` (the screen's bottom edge), not the reserve's height below it. */
+main[role='main']:has(> footer[role='contentinfo']) {
+  padding-block-end: 0;
+  --main-sticky-block-end: 0px;
+}
+main[role='main'] > footer[role='contentinfo'] {
+  padding-block-end: var(--floating-block-end-size, 0px);
 }
 
 /* Desktop (>=1024px): Always hide merged-bar */

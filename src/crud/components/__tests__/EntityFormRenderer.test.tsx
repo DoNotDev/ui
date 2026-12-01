@@ -1,7 +1,7 @@
 // packages/ui/src/crud/components/__tests__/EntityFormRenderer.test.tsx
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { BaseSyntheticEvent, ReactNode } from 'react';
 import { useForm, useFormContext } from 'react-hook-form';
 import type { FieldErrors, UseFormHandleSubmit } from 'react-hook-form';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   mountField: true,
   disabledField: false,
   hiddenField: false,
+  translatedField: false,
   navigate: vi.fn(),
   reset: vi.fn(),
 }));
@@ -37,7 +38,11 @@ const messages: Record<string, string> = {
   'server.root': 'The server rejected this record',
 };
 const translate = (key: string, options?: Record<string, unknown>) =>
-  key === 'form.fixFields' ? `Correct: ${options?.fields}` : messages[key] ?? key;
+  key === 'form.fixFields'
+    ? `Correct: ${options?.fields}`
+    : key === 'crud:form.translatedLabel'
+      ? `${String(options?.label)} (${String(options?.language)})`
+      : messages[key] ?? key;
 
 vi.mock('@donotdev/core', async (orig) => ({
   ...(await orig<object>()),
@@ -51,10 +56,10 @@ vi.mock('../../crudImports', () => ({
   DisplayFieldRenderer: ({ name, value }: { name: string; value: unknown }) => (
     <output data-testid={`display-${name}`}>{value === undefined ? '' : String(value)}</output>
   ),
-  FormFieldRenderer: ({ name, config }: { name: string; config: { validation?: { required?: boolean } } }) => {
+  FormFieldRenderer: ({ name, config, t }: { name: string; config: { label: string; validation?: { required?: boolean } }; t: (key: string) => string }) => {
     const form = useFormContext();
     return state.mountField ? (
-      <input aria-label={name} required={config.validation?.required === true} type={state.hiddenField ? 'hidden' : 'text'} disabled={state.disabledField} {...form.register(name)} />
+      <input aria-label={name} title={t(config.label)} required={config.validation?.required === true} type={state.hiddenField ? 'hidden' : 'text'} disabled={state.disabledField} {...form.register(name)} />
     ) : null;
   },
   UploadProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
@@ -73,12 +78,14 @@ vi.mock('../../crudImports', () => ({
       }),
     });
     const status = useFormStore((store) => store.forms[formId]?.status ?? 'idle');
-    const handleSubmit: UseFormHandleSubmit<{ name: string }> = (onValid, onInvalid) =>
-      form.handleSubmit(async (data, event) => {
+    // Like the hook: resolves onValid's result (undefined when not reached).
+    const handleSubmit = ((onValid, onInvalid) => async (submitEvent?: BaseSyntheticEvent) => {
+      let result: unknown;
+      await form.handleSubmit(async (data, event) => {
         const store = useFormStore.getState();
         store.setSubmitting(formId);
         try {
-          await onValid(data, event);
+          result = await onValid(data, event);
           state.reset();
           store.setSuccess(formId);
         } catch (error) {
@@ -96,13 +103,15 @@ vi.mock('../../crudImports', () => ({
           }
         }
         onInvalid?.(errors, event);
-      });
+      })(submitEvent);
+      return result;
+    }) as UseFormHandleSubmit<{ name: string }>;
     return {
       ...form,
       handleSubmit,
       fields: [{
         name: 'name',
-        config: { name: 'name', label: 'product.name', type: 'text', visibility: 'admin' },
+        config: { name: 'name', label: 'product.name', type: 'text', visibility: 'admin', validation: { required: state.translatedField }, i18n: state.translatedField },
         editable: true,
         written: true,
       }],
@@ -120,7 +129,7 @@ vi.mock('../../crudImports', () => ({
 }));
 
 import { EntityFormRenderer } from '../EntityFormRenderer';
-import { formProductEntity as entity, ledgerEntity, optionalFlagsEntity, requiredFlagsEntity } from '@dndev/test-entities';
+import { formAddressEntity, formProductEntity as entity, ledgerEntity, optionalFlagsEntity, requiredFlagsEntity, writableModesEntity } from '@dndev/test-entities';
 
 const formId = 'test-product-form';
 const PREVIEW = /visibility\.preview/;
@@ -131,6 +140,7 @@ beforeEach(() => {
   state.mountField = true;
   state.disabledField = false;
   state.hiddenField = false;
+  state.translatedField = false;
   vi.clearAllMocks();
   vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
   // happy-dom has no layout. Model a mounted control with a visible rect.
@@ -169,6 +179,25 @@ describe('EntityFormRenderer View-As selector', () => {
     render(<EntityFormRenderer entity={entity} operation="create" onSubmit={vi.fn()} hideVisibilityInfo />);
     expect(screen.queryByText(PREVIEW)).toBeNull();
     expect(screen.queryByText('Admin', { selector: 'span' })).toBeNull();
+  });
+});
+
+// In the layout's main, a `bottom: 0` sticky row stopped at main's padding edge (the chat-launcher
+// reserve), floating that far above the screen bottom with fields showing under it.
+describe('EntityFormRenderer sticky button row', () => {
+  it('sticks at the main offset (screen bottom), 0 outside main', () => {
+    render(<EntityFormRenderer entity={entity} operation="create" onSubmit={vi.fn()} />);
+    const row = screen.getByRole('button', { name: 'Save' }).parentElement;
+    expect(row?.getAttribute('style')).toMatch(/position: sticky/);
+    expect(row?.getAttribute('style')).toMatch(/bottom: var\(--main-sticky-block-end, 0px\)/);
+  });
+
+  // Stuck to the screen bottom, the row's end sat under the chat launcher (bottom-end Floating).
+  it('keeps its buttons clear of a bottom Floating control (inline padding from main)', () => {
+    render(<EntityFormRenderer entity={entity} operation="create" onSubmit={vi.fn()} />);
+    const style = screen.getByRole('button', { name: 'Save' }).parentElement?.getAttribute('style');
+    expect(style).toMatch(/padding-inline-end: var\(--main-sticky-inline-end, 0px\)/);
+    expect(style).toMatch(/padding-inline-start: var\(--main-sticky-inline-start, 0px\)/);
   });
 });
 
@@ -335,7 +364,7 @@ describe('EntityFormRenderer error feedback', () => {
 describe('EntityFormRenderer read-only display', () => {
   const ledger = ledgerEntity;
 
-  it('shows editable: false and technical fields from the stored row, computed from form state', () => {
+  it('shows editable: false fields from the stored row, computed from form state, never technical fields', () => {
     state.realHook = true;
     render(
       <EntityFormRenderer
@@ -350,7 +379,145 @@ describe('EntityFormRenderer read-only display', () => {
     );
     expect(screen.getByTestId('display-code').textContent).toBe('C-1');
     expect(screen.getByTestId('display-total').textContent).toBe('5');
-    // Technical (backend-generated): read-only from the stored row
-    expect(screen.getByTestId('display-createdAt').textContent).toBe('2026-11-17');
+    // Technical (S29c): internal values are not form content, not even read-only
+    expect(screen.queryByTestId('display-createdAt')).toBeNull();
+  });
+
+  it('keeps a technical field the role may edit as an input, never the read-only ones', () => {
+    state.realHook = true;
+    render(
+      <EntityFormRenderer
+        entity={writableModesEntity}
+        formId="audit-display"
+        operation="edit"
+        defaultValues={{ id: 'w1', title: 'T', audit: 'checked', companyId: 'c1', status: 'available' }}
+        onSubmit={vi.fn()}
+        hideVisibilityInfo
+      />
+    );
+    expect(screen.getByLabelText('audit')).toBeTruthy();
+    expect(screen.queryByTestId('display-companyId')).toBeNull();
+    expect(screen.queryByTestId('display-id')).toBeNull();
+  });
+});
+
+const address = { id: 'a1', userId: 'u1', company: 'Salon', line1: '49 rue de Ponthieu', remote: 'no', postalCode: '75008', city: 'Paris' };
+
+function renderAddress(props: Partial<Parameters<typeof EntityFormRenderer>[0]> = {}) {
+  state.realHook = true;
+  return render(
+    <EntityFormRenderer
+      entity={formAddressEntity}
+      formId="address-form"
+      operation="edit"
+      defaultValues={address}
+      onSubmit={vi.fn()}
+      hideVisibilityInfo
+      {...props}
+    />
+  );
+}
+
+// S29c: forms ran 1330px wide; postal code and city could not share a line.
+describe('EntityFormRenderer layout', () => {
+  it('keeps every item at the readable width (fields, buttons)', () => {
+    renderAddress();
+    expect(screen.getByLabelText('company').parentElement?.getAttribute('style')).toMatch(/max-inline-size: var\(--content-width-narrow\)/);
+    expect(screen.getByRole('button', { name: 'Save' }).parentElement?.getAttribute('style')).toMatch(/max-inline-size: var\(--content-width-narrow\)/);
+    expect(screen.queryByTestId('display-userId')).toBeNull();
+  });
+
+  it('puts the fields of a row on one line, in their grow shares, stacked on phones', () => {
+    renderAddress();
+    const line = screen.getByLabelText('postalCode').closest('.dndev-grid-component');
+    expect(line).not.toBeNull();
+    expect(line!.contains(screen.getByLabelText('city'))).toBe(true);
+    expect(line!.contains(screen.getByLabelText('line1'))).toBe(false);
+    const style = line!.getAttribute('style') ?? '';
+    expect(style).toMatch(/--grid-tpl-mobile: 1fr/);
+    expect(style).toMatch(/--grid-tpl-tablet: minmax\(0, 1fr\) minmax\(0, 2fr\)/);
+  });
+
+  it('gives the line to the field left when a condition hides the other', async () => {
+    renderAddress();
+    fireEvent.change(screen.getByLabelText('remote'), { target: { value: 'yes' } });
+    await waitFor(() => expect(screen.queryByLabelText('city')).toBeNull());
+    expect(screen.getByLabelText('postalCode').closest('.dndev-grid-component')).toBeNull();
+  });
+
+  it('renders only the listed fields, in their order, skipping the ones a form never renders', () => {
+    renderAddress({ fields: ['line1', 'company', 'userId'] });
+    const inputs = screen.getAllByRole('textbox').map((input) => input.getAttribute('aria-label'));
+    expect(inputs).toEqual(['line1', 'company']);
+  });
+
+  it('throws on a listed field the entity does not declare', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => renderAddress({ fields: ['company', 'nope'] })).toThrow(/fields lists 'nope'/);
+  });
+
+  it('keeps the buttons in place without the sticky bar (stickyActions={false})', () => {
+    renderAddress({ stickyActions: false });
+    const style = screen.getByRole('button', { name: 'Save' }).parentElement?.getAttribute('style') ?? '';
+    expect(style).not.toMatch(/sticky/);
+    expect(style).not.toMatch(/background/);
+    expect(style).toMatch(/max-inline-size: var\(--content-width-narrow\)/);
+  });
+});
+
+describe('EntityFormRenderer onSaved', () => {
+  it('runs once the save succeeded', async () => {
+    const onSaved = vi.fn();
+    render(<EntityFormRenderer entity={entity} formId={formId} operation="create" onSubmit={vi.fn(async () => {})} onSaved={onSaved} hideVisibilityInfo />);
+    submit();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not run when the save rejects or the form is invalid', async () => {
+    const onSaved = vi.fn();
+    const onSubmit = vi.fn(async () => { throw new Error('server.unavailable'); });
+    render(<EntityFormRenderer entity={entity} formId={formId} operation="create" onSubmit={onSubmit} onSaved={onSaved} t={translate} hideVisibilityInfo />);
+    submit();
+    await screen.findByText('Service unavailable. Please try again');
+    state.errors = { name: { type: 'required', message: 'Required' } };
+    submit();
+    await screen.findByText('Correct: Product name');
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+});
+
+// A translated field (i18n: true) is edited in every app language.
+describe('EntityFormRenderer translated field', () => {
+  const previousConfig = globalThis._DNDEV_CONFIG_;
+  beforeEach(() => {
+    // why: only the i18n keys getLanguageRouting reads
+    globalThis._DNDEV_CONFIG_ = {
+      i18n: { languages: ['en', 'fr'], fallback: 'fr', eager: [], mapping: {} },
+    } as unknown as typeof globalThis._DNDEV_CONFIG_;
+  });
+  afterEach(() => {
+    globalThis._DNDEV_CONFIG_ = previousConfig;
+  });
+
+  it('shows one input per language, labelled with it, translations optional, all submitted', async () => {
+    state.translatedField = true;
+    const onSubmit = vi.fn();
+    render(<EntityFormRenderer entity={entity} formId={formId} operation="create" onSubmit={onSubmit} t={translate} hideVisibilityInfo />);
+    const fr = screen.getByLabelText('name');
+    const en = screen.getByLabelText('nameI18n.en');
+    expect(fr.title).toBe('Product name (Français)');
+    expect(en.title).toBe('Product name (English)');
+    expect((fr as HTMLInputElement).required).toBe(true);
+    expect((en as HTMLInputElement).required).toBe(false);
+    fireEvent.change(en, { target: { value: 'Golden Weave' } });
+    submit();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ name: 'Retained draft', nameI18n: { en: 'Golden Weave' } });
+  });
+
+  it('keeps one input for an untranslated field', () => {
+    render(<EntityFormRenderer entity={entity} formId={formId} operation="create" onSubmit={vi.fn()} t={translate} hideVisibilityInfo />);
+    expect(screen.getByLabelText('name').title).toBe('Product name');
+    expect(screen.queryByLabelText('nameI18n.en')).toBeNull();
   });
 });

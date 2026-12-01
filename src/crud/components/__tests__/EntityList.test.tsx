@@ -2,7 +2,7 @@
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 
 
 // Admin list UX: open-link icon | bulk-select checkbox | fields edited in their
@@ -42,8 +42,10 @@ const { listSpy, bulkSpy, listState } = vi.hoisted(() => ({
 vi.mock('@donotdev/core', async (orig) => ({
   ...(await orig<object>()),
   useTranslation: () => ({
-    t: (key: string, opts?: { count?: number; query?: string }) =>
-      opts?.count !== undefined
+    t: (key: string, opts?: { count?: number; query?: string; label?: string; language?: string }) =>
+      key === 'crud:form.translatedLabel'
+        ? `${opts?.label} (${opts?.language})`
+        : opts?.count !== undefined
         ? `${key}:${opts.count}`
         : opts?.query !== undefined
           ? `${key}:${opts.query}`
@@ -555,5 +557,60 @@ describe('EntityList column presets', () => {
     expect(cellOf(0, 'name').getAttribute('data-phone')).toBeNull();
     expect(cellOf(0, 'sku').getAttribute('data-phone')).toBe('hidden');
     expect(cellOf(0, 'notes').getAttribute('data-phone')).toBe('hidden');
+  });
+});
+
+// A translated field (i18n: true) is edited in every language: one column each, stored
+// rows (never a translation in the default-language column), Save merges the companion.
+describe('EntityList translated field', () => {
+  const translatedEntity = defineEntity({
+    name: 'TranslatedProduct',
+    collection: 'translated_products',
+    listFields: ['name'],
+    fields: {
+      name: { name: 'name', label: 'name', type: 'text', visibility: 'guest', validation: {}, i18n: true },
+    },
+  });
+  const previousConfig = globalThis._DNDEV_CONFIG_;
+  beforeEach(() => {
+    listSpy.mockClear();
+    bulkSpy.mockClear();
+    // why: only the i18n keys getLanguageRouting reads
+    globalThis._DNDEV_CONFIG_ = {
+      i18n: { languages: ['en', 'fr'], fallback: 'fr', eager: [], mapping: {} },
+    } as unknown as typeof globalThis._DNDEV_CONFIG_;
+    listState.error = null;
+    listState.rows = [{ id: 't1', name: 'Trame Dorée', nameI18n: { de: 'Goldenes Gewebe' } }];
+  });
+  afterEach(() => {
+    globalThis._DNDEV_CONFIG_ = previousConfig;
+    listState.rows = null;
+  });
+
+  it('reads stored rows and shows one column per language', () => {
+    render(<EntityList entity={translatedEntity} basePath="/produits" />);
+    expect(listSpy.mock.calls[0]![0]).toMatchObject({ translate: false });
+    expect(headers()).toEqual(expect.arrayContaining(['name (Français)', 'name (English)']));
+    expect(cellOf(0, 'name (Français)').textContent).toBe('Trame Dorée');
+  });
+
+  it('saves an English cell into the stored companion, never over the default language', async () => {
+    render(<EntityList entity={translatedEntity} basePath="/produits" />);
+    const input = openEditor(0, 'name (English)');
+    fireEvent.change(input, { target: { value: 'Golden Weave' } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole('button', { name: 'actions.save' }));
+    await waitFor(() =>
+      expect(bulkSpy).toHaveBeenCalledWith({
+        updates: [{ id: 't1', patch: { nameI18n: { de: 'Goldenes Gewebe', en: 'Golden Weave' } } }],
+      })
+    );
+  });
+
+  it('keeps one column in the current language when read-only', () => {
+    render(<EntityList entity={translatedEntity} basePath="/produits" editable={false} />);
+    expect(listSpy.mock.calls[0]![0]).toMatchObject({ translate: true });
+    expect(headers()).toContain('name');
+    expect(headers()).not.toContain('name (English)');
   });
 });

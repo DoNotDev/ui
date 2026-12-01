@@ -12,6 +12,7 @@
  */
 
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -54,11 +55,126 @@ import {
   translateFieldLabel,
 } from '../crudImports';
 import { referencePrefillFromQuery } from './entityParent';
+import { contentLanguagesOf, labelledIn, translationKey } from './translatedFields';
 import { useRecordBreadcrumb } from './useRecordBreadcrumb';
 
 export type { EntityFormRendererProps };
 
-const errorSummaryStyle = { gridColumn: '1 / -1', width: '100%' };
+/**
+ * Readable width (S29c): no form item (field, row, error summary, buttons) runs wider
+ * than the narrow content measure (`--content-width-narrow`, the `narrow` page width),
+ * whatever the container. The form itself is `display: contents`: its items still flow
+ * into the parent's grid (a two-column Section keeps its two columns).
+ */
+const READABLE_WIDTH = 'var(--content-width-narrow)';
+
+/** One form item: a field, or a row of fields (`field.row`). */
+const fieldItemStyle = {
+  position: 'relative',
+  minInlineSize: 0,
+  maxInlineSize: READABLE_WIDTH,
+} as const;
+
+const errorSummaryStyle = {
+  gridColumn: '1 / -1',
+  width: '100%',
+  maxInlineSize: READABLE_WIDTH,
+} as const;
+
+/** Visibility badge over a field (admins, `hideVisibilityInfo` off). */
+const visibilityBadgeStyle = {
+  position: 'absolute',
+  top: 0,
+  insetInlineEnd: 0,
+  fontSize: 'var(--font-size-xs)',
+  zIndex: 1,
+} as const;
+
+/**
+ * Button row: sticky at the bottom of the scroll container. Inside the layout's main it
+ * sticks to the screen's bottom edge (`--main-sticky-block-end`): main's block-end padding
+ * (the chat-launcher reserve) would otherwise hold it that far above the screen bottom,
+ * fields showing under it. Its inline padding (`--main-sticky-inline-end` / `-start`) keeps
+ * the buttons clear of a bottom Floating control (chat launcher) stuck over it there.
+ * In a Sheet body the variables are unset: 0.
+ */
+const buttonContainerStyle = {
+  gridColumn: '1 / -1',
+  maxInlineSize: READABLE_WIDTH,
+  position: 'sticky',
+  bottom: 'var(--main-sticky-block-end, 0px)',
+  backgroundColor: 'var(--background)',
+  borderTop: '1px solid var(--border)',
+  paddingTop: 'var(--gap-md)',
+  paddingBottom: 'var(--gap-md)',
+  paddingInlineEnd: 'var(--main-sticky-inline-end, 0px)',
+  paddingInlineStart: 'var(--main-sticky-inline-start, 0px)',
+  zIndex: 10,
+  marginTop: 'var(--gap-lg)',
+} as const;
+
+/**
+ * Button row in place (`stickyActions={false}`): a short form inside a card or section,
+ * where a sticky bar would paint the page background over the card's.
+ */
+const inlineButtonContainerStyle = {
+  gridColumn: '1 / -1',
+  maxInlineSize: READABLE_WIDTH,
+  marginTop: 'var(--gap-md)',
+} as const;
+
+/** Translation function handed to field components. */
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** A row's columns on phones: its fields stack. */
+const STACKED_ROW = '1fr';
+
+/** Rendered field of the form, with its row (`field.row`) when it has one. */
+interface FormItem {
+  name: string;
+  row?: string;
+  grow: number;
+  element: ReactNode;
+}
+
+/**
+ * Groups consecutive fields of the same `field.row` into one item: a grid line whose
+ * columns are their `grow` shares (stacked on phones). A field alone in its row (the
+ * other hidden by a condition) takes the line.
+ *
+ * @param items - Rendered fields, in form order
+ * @returns One node per field or row
+ */
+function layoutRows(items: readonly FormItem[]): ReactNode[] {
+  const groups: FormItem[][] = [];
+  for (const item of items) {
+    const last = groups.at(-1);
+    if (item.row !== undefined && last?.[0]?.row === item.row) last.push(item);
+    else groups.push([item]);
+  }
+  return groups.map((group) => {
+    const first = group[0]!;
+    if (group.length === 1) {
+      return (
+        <div key={first.name} style={fieldItemStyle}>
+          {first.element}
+        </div>
+      );
+    }
+    const columns = group.map(({ grow }) => `minmax(0, ${grow}fr)`).join(' ');
+    return (
+      <div key={`row-${first.row}-${first.name}`} style={fieldItemStyle}>
+        <Grid cols={[STACKED_ROW, columns, columns, columns]} gap="medium">
+          {group.map(({ name, element }) => (
+            <div key={name} style={fieldItemStyle}>
+              {element}
+            </div>
+          ))}
+        </Grid>
+      </div>
+    );
+  });
+}
 
 // RHF root errors may be a single message or named server errors.
 function rootErrorMessages(error: unknown): string[] {
@@ -124,9 +240,15 @@ function recordValue(record: Record<string, unknown> | undefined, name: string):
  * - Renders fields
  * - Renders submit button with status from useEntityForm
  * - Submits through `onSubmit`, or, without it, useEntityForm's default writer
- *   (the record plus the child rows joined to the form, one `bulkAcross`)
+ *   (the record, then the child rows joined to the form); `onSaved` once saved
  *
- * @version 0.1.0
+ * Layout: every item (field, `field.row` line, error summary, buttons) at most the
+ * readable width (`--content-width-narrow`); technical fields render only as inputs
+ * (made editable for the viewer's role), never read-only; `fields`
+ * renders a subset (a section of the record); `stickyActions={false}` keeps the buttons
+ * in place (a form inside a card).
+ *
+ * @version 0.2.0
  * @since 0.0.1
  * @author AMBROISE PARK Consulting
  */
@@ -166,6 +288,9 @@ function EntityFormRendererCore<
   successPath,
   onCancel,
   hideVisibilityInfo = false,
+  fields: onlyFields,
+  onSaved,
+  stickyActions = true,
 }: Omit<EntityFormRendererProps<E, Op>, 'instanceKey'>) {
   // Safe guard: isCrudModuleAvailable is a module-level constant (immutable after load).
   // Hooks below are either ALL called or NONE — no Rules-of-Hooks violation at runtime.
@@ -196,6 +321,8 @@ function EntityFormRendererCore<
   const { t: translationFn } = useTranslation([entity.namespace, 'crud']);
   const { t: tCrud } = useTranslation('crud');
   const translate = t || translationFn;
+  // Languages a translated field (`i18n: true`) is edited in: one input each
+  const contentLanguages = useMemo(contentLanguagesOf, []);
 
   // Visibility badges (developer-facing) are for admins/super only
   const isAdminOrSuper = viewerRole === 'admin' || viewerRole === 'super';
@@ -352,6 +479,9 @@ function EntityFormRendererCore<
   }, [errors, submitCount, submissionError, rootKey]);
 
   const isDirtyForBlocking = isDirty && hasUserInteracted;
+  const actionsStyle = stickyActions
+    ? buttonContainerStyle
+    : inlineButtonContainerStyle;
 
   // Create: prefill reference fields named in the URL (`?brandId=…`, from a nested
   // EntityList's add button). After mount, client-only (no Suspense / hydration
@@ -375,14 +505,34 @@ function EntityFormRendererCore<
     }
   }, [operation, entity, viewerRole, setValue]);
 
+  // Technical fields the form does not write (ids, timestamps, owner ids such as
+  // `userId`) are internal values, never shown in a form (S29c). A technical field
+  // made editable for the viewer's role stays an input.
+  // `fields` prop: only these, in its order. A name the form does not render (technical,
+  // generated) is skipped; a name the entity does not declare is a caller bug.
+  const listedFields = useMemo(() => {
+    const shown = rawFields.filter(
+      ({ config, written }) => written || config.visibility !== 'technical'
+    );
+    if (!onlyFields) return shown;
+    return onlyFields.flatMap((name) => {
+      if (!Object.hasOwn(entity.fields, name)) {
+        throw new Error(
+          `EntityFormRenderer(${entity.name}): fields lists '${name}', which the entity does not declare.`
+        );
+      }
+      return shown.filter((field) => field.name === name);
+    });
+  }, [rawFields, onlyFields, entity]);
+
   // Filter fields based on previewRole when visibility info is shown
   const renderableFields = useMemo(() => {
-    if (!canPreviewRole) return rawFields;
+    if (!canPreviewRole) return listedFields;
 
     const previewRoleIndex = roleHierarchy.indexOf(previewRole);
-    return rawFields.filter(({ config }) => {
+    return listedFields.filter(({ config }) => {
       const fieldVisibility = config.visibility;
-      // 'hidden' fields are never shown, 'technical' always shown as read-only
+      // 'hidden' fields are never shown, 'technical' ones (written: editable for the role) always
       if (fieldVisibility === 'hidden') return false;
       if (fieldVisibility === 'technical') return true;
 
@@ -391,7 +541,7 @@ function EntityFormRendererCore<
       );
       return fieldRoleIndex <= previewRoleIndex;
     });
-  }, [rawFields, canPreviewRole, previewRole]);
+  }, [listedFields, canPreviewRole, previewRole]);
 
   // Evaluate field conditions (visible/disabled/required/readonly) against live form values
   const fieldConditions = useFieldConditions(renderableFields, control);
@@ -423,9 +573,12 @@ function EntityFormRendererCore<
   // write and returns on rejection.
   // Without onSubmit, useEntityForm's default writer saves the record and the
   // child rows joined to this form (nested EntityList on this record).
+  // Resolves `true` once onSubmit succeeded (the default writer resolves the record id):
+  // a resolved result means saved (onSaved), undefined means not reached (invalid, busy).
   const handleFormSubmit = onSubmit
     ? async (data: EntityData) => {
         await onSubmit(data);
+        return true;
       }
     : undefined;
 
@@ -434,19 +587,6 @@ function EntityFormRendererCore<
   const showCancelButton = cancelText !== null;
   const cancelButtonText =
     cancelText ?? tCrud('form.cancel');
-
-  // Common button container style (sticky footer)
-  const buttonContainerStyle = {
-    gridColumn: '1 / -1',
-    position: 'sticky' as const,
-    bottom: 0,
-    backgroundColor: 'var(--background)',
-    borderTop: '1px solid var(--border)',
-    paddingTop: 'var(--gap-md)',
-    paddingBottom: 'var(--gap-md)',
-    zIndex: 10,
-    marginTop: 'var(--gap-lg)',
-  };
 
   // Auto-detect loading for edit forms waiting for data
   const isLoading = loading || (operation === 'edit' && !defaultValues);
@@ -511,7 +651,11 @@ function EntityFormRendererCore<
               // The orchestrator records failure and preserves the draft before
               // rethrowing. Consume only the final DOM event promise, never the
               // consumer callback's rejection (which must remain a failure).
-              void handleSubmit(handleFormSubmit)(e).catch(() => {});
+              void handleSubmit(handleFormSubmit)(e)
+                .then((saved) => {
+                  if (saved !== undefined) onSaved?.();
+                })
+                .catch(() => {});
             }}
             noValidate
             className={className}
@@ -548,11 +692,11 @@ function EntityFormRendererCore<
                 </Alert>
               </div>
             )}
-            {/* Render fields */}
-            {renderableFields.map(({ name, config, editable, written }) => {
+            {/* Render fields: one item per field, consecutive fields of a `row` on one line */}
+            {layoutRows(renderableFields.flatMap(({ name, config, editable, written }) => {
               // Evaluate dynamic conditions for this field
               const cond = fieldConditions[name];
-              if (cond && !cond.visible) return null;
+              if (cond && !cond.visible) return [];
 
               // Apply condition overrides to field config
               const effectiveConfig = cond && config.conditions?.required !== undefined
@@ -579,58 +723,82 @@ function EntityFormRendererCore<
                 config.visibility;
               // Read-only: a field the form writes from form state (computed, or an
               // input disabled by a condition), any other from the stored row
-              // (technical, editable: false, role-denied: never in form state).
-              const fieldElement = !effectiveEditable ? (
-                written ? (
-                  <FormDisplayField
-                    key={name}
-                    name={name}
-                    config={effectiveConfig}
-                    control={control}
-                    t={translate}
-                  />
+              // (editable: false, role-denied: never in form state).
+              const renderValue = (
+                valueName: string,
+                valueConfig: typeof effectiveConfig,
+                valueT: Translate
+              ) =>
+                !effectiveEditable ? (
+                  written ? (
+                    <FormDisplayField
+                      name={valueName}
+                      config={valueConfig}
+                      control={control}
+                      t={valueT}
+                    />
+                  ) : (
+                    <DisplayFieldRenderer
+                      name={valueName}
+                      config={valueConfig}
+                      value={recordValue(form.record, valueName)}
+                      t={valueT}
+                    />
+                  )
                 ) : (
-                  <DisplayFieldRenderer
-                    key={name}
-                    name={name}
-                    config={effectiveConfig}
-                    value={recordValue(form.record, name)}
-                    t={translate}
+                  <FormFieldRenderer
+                    name={valueName}
+                    config={valueConfig}
+                    control={control}
+                    t={valueT}
                   />
-                )
-              ) : (
-                <FormFieldRenderer
-                  key={name}
-                  name={name}
-                  config={effectiveConfig}
-                  control={control}
-                  t={translate}
-                />
-              );
+                );
+              // A translated field shows every language, each labelled with it: the default
+              // language (the field), then the others (`<name>I18n.<lang>`, never required).
+              const fieldElement =
+                config.i18n === true && contentLanguages.length > 1 ? (
+                  <Stack direction="column" gap="medium">
+                    {contentLanguages.map((language, index) => (
+                      <Fragment key={language.id}>
+                        {index === 0
+                          ? renderValue(
+                              name,
+                              effectiveConfig,
+                              labelledIn(translate, config.label, language)
+                            )
+                          : renderValue(
+                              translationKey(name, language.id),
+                              {
+                                ...effectiveConfig,
+                                name: translationKey(name, language.id),
+                                validation: { ...effectiveConfig.validation, required: false },
+                              },
+                              labelledIn(translate, config.label, language)
+                            )}
+                      </Fragment>
+                    ))}
+                  </Stack>
+                ) : (
+                  renderValue(name, effectiveConfig, translate)
+                );
 
-              // If no badge needed, return field directly
-              if (!showBadge) return fieldElement;
-
-              // Wrap field with badge indicator
-              return (
-                <div key={name} style={{ position: 'relative' }}>
-                  <Badge
-                    as="span"
-                    variant={badgeVariant}
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      insetInlineEnd: 0,
-                      fontSize: 'var(--font-size-xs)',
-                      zIndex: 1,
-                    }}
-                  >
-                    {badgeLabel}
-                  </Badge>
-                  {fieldElement}
-                </div>
-              );
-            })}
+              const item: FormItem = {
+                name,
+                row: config.row?.name,
+                grow: config.row?.grow ?? 1,
+                element: showBadge ? (
+                  <>
+                    <Badge as="span" variant={badgeVariant} style={visibilityBadgeStyle}>
+                      {badgeLabel}
+                    </Badge>
+                    {fieldElement}
+                  </>
+                ) : (
+                  fieldElement
+                ),
+              };
+              return [item];
+            }))}
 
             {/* Submit buttons */}
             {(() => {
@@ -738,7 +906,7 @@ function EntityFormRendererCore<
                   <Stack
                     direction="column"
                     gap="tight"
-                    style={buttonContainerStyle}
+                    style={actionsStyle}
                   >
                     {buttons[0]}
                   </Stack>
@@ -757,7 +925,7 @@ function EntityFormRendererCore<
                 <Grid
                   cols={['1fr', colTemplate, colTemplate, colTemplate]}
                   gap="tight"
-                  style={buttonContainerStyle}
+                  style={actionsStyle}
                 >
                   {buttons}
                 </Grid>

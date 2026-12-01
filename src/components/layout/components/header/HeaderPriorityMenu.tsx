@@ -1,0 +1,312 @@
+'use client';
+// packages/ui/src/components/layout/components/header/HeaderPriorityMenu.tsx
+
+/**
+ * @fileoverview HeaderPriorityMenu component
+ * @description Header controls in priority order: as many as fit stay in the row, the rest move
+ * into a burger (Priority+ pattern), at every width.
+ *
+ * @version 0.1.0
+ * @since 0.3.8
+ * @author AMBROISE PARK Consulting
+ */
+
+import { Menu } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+
+import { Button, BUTTON_VARIANT, Popover, Stack } from '@donotdev/components';
+import { useTranslation } from '@donotdev/core';
+
+import { endsInteraction } from './headerMenuPanel';
+
+/** One header control of {@link HeaderPriorityMenu}, in priority order. */
+export interface HeaderPriorityItem {
+  /** Stable id (React key, and what keeps measures in sync when the items change). */
+  key: string;
+  /** The control, as shown in the row and in the burger panel. */
+  node: ReactNode;
+}
+
+/** Props for the HeaderPriorityMenu component. */
+export interface HeaderPriorityMenuProps {
+  /** Always in the row, before the items (e.g. the cart). */
+  pinned?: ReactNode;
+  /** Controls in priority order: #1 stays in the row longest. */
+  items: readonly HeaderPriorityItem[];
+  /**
+   * Always in the burger, after the items that moved there. Given, the burger is always shown;
+   * without it, the burger shows only when an item has no room in the row (owner 2026-12-01:
+   * no burger when everything fits). To keep a control in the row while there is room
+   * (language, sign-out), make it the last items instead.
+   */
+  menu?: ReactNode;
+}
+
+/** The whole control area: fills the header row's free space, controls at its end. */
+const BAR: CSSProperties = {
+  position: 'relative',
+  minInlineSize: 0,
+  blockSize: '100%',
+};
+
+/** Measuring copy of the items: invisible, out of the flow, not focusable. */
+const GHOST: CSSProperties = {
+  position: 'absolute',
+  insetBlockStart: 0,
+  insetInlineStart: 0,
+  visibility: 'hidden',
+  pointerEvents: 'none',
+};
+
+/**
+ * The row of items between `pinned` and the burger: it wraps and clips, so before the browser has
+ * measured (server HTML, hydration pass) every item that has no room drops to a second line
+ * outside the clipped box, the same longest run that the measure keeps. Each item is as tall as
+ * the row, so line 1 fills it and line 2 is out of sight. As wide as its items (Stack
+ * `width="fit"`), shrinking to the room left, never growing (`0 1 auto`): a wider row would push
+ * `pinned` away from the items.
+ */
+const ITEMS_ROW: CSSProperties = {
+  flex: '0 1 auto',
+  minInlineSize: 0,
+  blockSize: '100%',
+  overflow: 'hidden',
+  alignContent: 'flex-start',
+};
+
+const ITEM: CSSProperties = { blockSize: '100%' };
+
+/**
+ * Empty first item of the row: a flex line always keeps its first item, even when it does not
+ * fit, so item #1 would stay half visible. The spacer takes that place; its negative end margin
+ * cancels the `tight` gap (`--gap-sm`) after it so it costs no width.
+ */
+const SPACER: CSSProperties = {
+  flex: '0 0 0',
+  blockSize: '100%',
+  marginInlineEnd: 'calc(var(--gap-sm) * -1)',
+};
+
+/**
+ * HeaderPriorityMenu - header controls that move into a burger one by one (Priority+)
+ *
+ * The row is `pinned`, then `items` in priority order, then the burger:
+ * [pinned] #1 #2 … [burger]. The row keeps the longest run from #1 that fits; as the width
+ * shrinks, the last one in the row (next to the burger) moves into the burger first, so nothing
+ * swaps or jumps; they come back in reverse order when there is room. `menu` always sits in the
+ * burger, below the items that moved there, in the same order. Without `menu`, the burger only
+ * shows when an item has no room: when every item fits, there is no burger. Unlike {@link HeaderMenu} (all
+ * controls inline from 1024px, all in the burger below), this works at every width.
+ *
+ * Widths come from an invisible copy of the items (labels in full), measured with a
+ * ResizeObserver, fractional (`getBoundingClientRect`) so the measure and the CSS wrap agree to
+ * the pixel. The server cannot know the width: its HTML contains every item (links stay
+ * crawlable) in a wrapping, clipped row, so the CSS alone already shows the items that fit and
+ * hides the others: nothing jumps when the browser has measured and the rest move into the
+ * burger. The panel is HeaderMenu's: labels in full, above the header, nested popups work.
+ *
+ * Place it as the last child of the header row; it takes the row's free space.
+ *
+ * @example
+ * ```tsx
+ * <HeaderPriorityMenu
+ *   pinned={<CartButton />}
+ *   items={[
+ *     { key: 'orders', node: <Button icon={Package}>{t('orders')}</Button> },
+ *     { key: 'catalogue', node: <Button icon={BookOpen}>{t('catalogue')}</Button> },
+ *     { key: 'account', node: <AuthHeader /> },
+ *   ]}
+ *   menu={<LanguageSelector />}
+ * />
+ * ```
+ */
+export function HeaderPriorityMenu({
+  pinned,
+  items,
+  menu,
+}: HeaderPriorityMenuProps) {
+  const { t } = useTranslation('dndev');
+  const [open, setOpen] = useState(false);
+  const keys = items.map((item) => item.key).join('|');
+  // How many items, from #1, the row keeps (the server shows them all).
+  const [shown, setShown] = useState(items.length);
+  // Before the browser has measured (server HTML, hydration pass) the burger is always in the
+  // HTML: on a phone it is needed, and CSS hides it from laptop width up (HeaderMenu.css), so
+  // neither width jumps when the measure decides (owner 2026-12-01: the burger popped in on phone).
+  const [measured, setMeasured] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  const pinnedRef = useRef<HTMLDivElement>(null);
+  // The burger's width, measured on an invisible copy: the real one is absent when not needed.
+  const burgerGhostRef = useRef<HTMLDivElement>(null);
+  const hasMenu = Boolean(menu);
+
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const ghost = ghostRef.current;
+    const lead = pinnedRef.current;
+    const burgerGhost = burgerGhostRef.current;
+    if (!bar || !ghost || !lead || !burgerGhost) return;
+
+    const fit = () => {
+      const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+      const base =
+        bar.getBoundingClientRect().width -
+        lead.getBoundingClientRect().width -
+        gap;
+      // Ghost children are the items in order, labels in full.
+      const needs = Array.from(ghost.children)
+        .filter((child): child is HTMLElement => child instanceof HTMLElement)
+        .map((child) => child.getBoundingClientRect().width + gap);
+      // No `menu` and every item fits: no burger, its room goes to the items.
+      setMeasured(true);
+      if (!hasMenu && needs.reduce((sum, need) => sum + need, 0) <= base) {
+        setShown(needs.length);
+        return;
+      }
+      let room = base - burgerGhost.getBoundingClientRect().width;
+      let count = 0;
+      // Keep #1, #2 … while the next one fits beside the burger.
+      for (const need of needs) {
+        if (need > room) break;
+        room -= need;
+        count += 1;
+      }
+      setShown(count);
+    };
+
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(bar);
+    observer.observe(lead);
+    observer.observe(burgerGhost);
+    for (const child of Array.from(ghost.children)) observer.observe(child);
+    return () => observer.disconnect();
+  }, [keys, hasMenu]);
+
+  const inRow = items.slice(0, shown);
+  const inBurger = items.slice(shown);
+  const burgerShown = hasMenu || inBurger.length > 0;
+  const burgerUnmeasured = !measured && !burgerShown;
+  const burgerButton = (
+    <Button
+      variant={BUTTON_VARIANT.GHOST}
+      icon={Menu}
+      aria-label={t('navigation.headerMenu')}
+    />
+  );
+  const closeAfterAction = (event: MouseEvent<HTMLElement>) => {
+    if (endsInteraction(event)) setOpen(false);
+  };
+
+  return (
+    <Stack
+      ref={barRef}
+      direction="row"
+      align="center"
+      justify="end"
+      gap="tight"
+      flex="1"
+      className="dndev-header-priority"
+      style={BAR}
+    >
+      <Stack
+        ref={ghostRef}
+        direction="row"
+        gap="tight"
+        width="fit"
+        rigid
+        nowrap
+        aria-hidden
+        inert
+        style={GHOST}
+      >
+        {items.map((item) => (
+          <Stack key={item.key} direction="row" width="fit">
+            {item.node}
+          </Stack>
+        ))}
+      </Stack>
+      <Stack
+        ref={burgerGhostRef}
+        direction="row"
+        width="fit"
+        rigid
+        aria-hidden
+        inert
+        style={GHOST}
+      >
+        {burgerButton}
+      </Stack>
+
+      <Stack
+        ref={pinnedRef}
+        direction="row"
+        align="center"
+        gap="tight"
+        width="fit"
+        rigid
+      >
+        {pinned}
+      </Stack>
+
+      <Stack
+        direction="row"
+        align="center"
+        justify="end"
+        gap="tight"
+        wrap="wrap"
+        width="fit"
+        data-header-items=""
+        style={ITEMS_ROW}
+      >
+        <Stack aria-hidden style={SPACER}>
+          {null}
+        </Stack>
+        {inRow.map((item) => (
+          <Stack
+            key={item.key}
+            direction="row"
+            align="center"
+            width="fit"
+            style={ITEM}
+          >
+            {item.node}
+          </Stack>
+        ))}
+      </Stack>
+
+      {(burgerShown || burgerUnmeasured) && (
+        <Stack
+          direction="row"
+          align="center"
+          gap="tight"
+          width="fit"
+          rigid
+          data-header-burger=""
+          data-unmeasured={burgerUnmeasured || undefined}
+        >
+          <Popover
+            open={open}
+            onOpenChange={setOpen}
+            align="end"
+            className="dndev-menu-content dndev-header-menu-panel"
+            trigger={burgerButton}
+          >
+            <Stack gap="none" onClick={closeAfterAction}>
+              {inBurger.map((item) => (
+                <Stack key={item.key} direction="row">
+                  {item.node}
+                </Stack>
+              ))}
+              {menu}
+            </Stack>
+          </Popover>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+export default HeaderPriorityMenu;

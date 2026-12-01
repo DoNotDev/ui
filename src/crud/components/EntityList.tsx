@@ -43,7 +43,8 @@
  * the form's Save, pending counts + Discard (in the toolbar row: the form's own footer
  * holds the Save, a bottom bar would cover it); add opens a picker (link table:
  * one reference besides the parent's) or adds a blank row. `parent.value: null`
- * (parent not created yet) only shows "Create the draft before adding …".
+ * (parent not created yet): joined to the create form open on the parent
+ * collection, else only "Create the draft before adding …".
  *
  * **Overrides:** `extraColumns` (app columns from the row with unsaved edits
  * applied), `actions` (app toolbar content), `extend` (1:1 extensions: their
@@ -60,7 +61,7 @@
  */
 
 import { ListFilter, Search, Undo2 } from 'lucide-react';
-import { Suspense, lazy, useCallback, useState } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
@@ -86,6 +87,7 @@ import type {
   BulkFailure,
   EntityField,
   EntityListExtraColumn,
+  EntityListParent,
   EntityListProps,
 } from '@donotdev/core';
 import type { InferEntityData } from '@donotdev/crud';
@@ -93,6 +95,15 @@ import type { InferEntityData } from '@donotdev/crud';
 import { Link, useNavigate } from '../../routing';
 import { useAuthSafe } from '../../utils/useAuthSafe';
 import { cellEditFor } from './cellEditFor';
+import {
+  contentLanguagesOf,
+  translatedFieldsOf,
+  translatedLabel,
+  translationKey,
+  translationPatch,
+  withTranslationCells,
+} from './translatedFields';
+import type { ContentLanguage } from './translatedFields';
 import { CrudLoadError } from './CrudLoadError';
 import { assertEntityParent, childCreatePath } from './entityParent';
 import type { SavedEntityParent } from './entityParent';
@@ -219,23 +230,28 @@ function entityColumns<T extends ListRow>(
     referenceData: Record<string, Record<string, string>>;
     editing: boolean;
     interactive: boolean;
+    /**
+     * Languages of a translated field (`i18n: true`), default first: one column each
+     * (rows carry the translation cells, `withTranslationCells`). Omitted: one column.
+     */
+    contentLanguages?: readonly ContentLanguage[];
   }
 ): TableColumn<T>[] {
-  const { t, language, viewerRole, referenceData, editing, interactive } =
+  const { t, language, viewerRole, referenceData, editing, interactive, contentLanguages } =
     options;
   const layout = {
     nameField: nameFieldOf(entity, fieldsToShow),
     phoneFields: phoneFieldsOf(entity),
   };
   return fieldsToShow
-    .map((fieldName) => {
+    .flatMap((fieldName) => {
       const fieldConfig = entity.fields[fieldName];
-      if (!fieldConfig) return null;
+      if (!fieldConfig) return [];
 
       const label = translateFieldLabel(fieldName, fieldConfig, t);
       const fieldType = fieldConfig.type;
 
-      return {
+      const column = {
         key: fieldName,
         // A price column says "VAT incl." once, in its header (cells: the amount)
         title: fieldColumnTitle(label, fieldConfig, t),
@@ -263,8 +279,21 @@ function entityColumns<T extends ListRow>(
             item: record as Record<string, unknown>,
           }),
       };
-    })
-    .filter(Boolean) as TableColumn<T>[];
+      // A translated field: one column per language (the field, then its translation cells)
+      if (fieldConfig.i18n !== true || !contentLanguages || contentLanguages.length < 2) {
+        return [column];
+      }
+      return contentLanguages.map((contentLanguage, index) =>
+        index === 0
+          ? { ...column, title: translatedLabel(t, label, contentLanguage) }
+          : {
+              ...column,
+              key: translationKey(fieldName, contentLanguage.id),
+              title: translatedLabel(t, label, contentLanguage),
+              dataIndex: translationKey(fieldName, contentLanguage.id) as keyof T,
+            }
+      );
+    }) as TableColumn<T>[];
 }
 
 /** App columns (`extraColumns`), rendered from the row with its unsaved edits applied. */
@@ -480,6 +509,7 @@ function FiltersButton({
         data={data}
         fieldsToFilter={fieldsToFilter}
         viewerRole={viewerRole}
+        hideSort
         // One column; the sheet body scrolls (the sidebar variant's own
         // ScrollArea would clip the filters below the sheet's height)
         cols={1}
@@ -597,7 +627,9 @@ function PendingBar({
  * - Open-link icon per row, bulk select, bulk delete of the checked rows
  * - Auto-routing when handlers not provided
  * - With `parent`, `editable` (default) and an edit form open on that record:
- *   joined to the form (`useChildRows`), saved by its Save
+ *   joined to the form (`useChildRows`), saved by its Save; `parent.value: null`
+ *   with a create form open on the parent collection: joined to it, written after
+ *   the record (the server's id)
  */
 export function EntityList(props: EntityListProps) {
   // Safe guard: isCrudModuleAvailable is a module-level constant (immutable after load).
@@ -612,6 +644,9 @@ export function EntityList(props: EntityListProps) {
   const joinedForm = useJoinedForm(entity, parent);
 
   if (parent && parent.value === null) {
+    // A create form open on the parent: the rows join it, written after the record
+    // with the id the server assigned. Otherwise nothing can be added yet.
+    if (joinedForm && editable && !preview) return <RowsEntityList {...props} parent={parent} />;
     return <ChildRowsCreateFirst entity={entity} tone={tone} />;
   }
   const savedParent: SavedEntityParent | undefined =
@@ -625,7 +660,7 @@ export function EntityList(props: EntityListProps) {
   return <StandaloneEntityList {...props} parent={savedParent} />;
 }
 
-/** `parent.value: null`: the parent is not created yet, rows cannot be added. */
+/** `parent.value: null` and no create form open on the parent: rows cannot be added yet. */
 function ChildRowsCreateFirst({
   entity,
   tone,
@@ -647,6 +682,11 @@ type ListProps = Omit<EntityListProps, 'parent'> & {
   parent?: SavedEntityParent;
 };
 
+/** Props of a display of `useChildRows`: its parent may be the record a create form is writing (`value: null`). */
+type RowsListProps = Omit<EntityListProps, 'parent'> & {
+  parent?: EntityListParent;
+};
+
 /** No form open on the parent: own Save, immediate delete, add opens the create page. */
 function StandaloneEntityList({
   entity,
@@ -666,6 +706,15 @@ function StandaloneEntityList({
   actions,
 }: ListProps) {
   const isPreview = !!preview;
+  const isEditing = editable && !isPreview;
+  // Generate columns from entity.listFields or entity.fields.
+  // A nested list hides its parent column: every row has the same parent.
+  const fieldsToShow = (entity.listFields || Object.keys(entity.fields)).filter(
+    (fieldName) => fieldName !== parent?.field
+  );
+  // Editing: a translated field is edited in every language (one column each)
+  const contentLanguages = useMemo(contentLanguagesOf, []);
+  const translatedFields = isEditing ? translatedFieldsOf(entity, fieldsToShow) : [];
 
   const navigate = useNavigate();
   const base = basePath ?? `/${entity.collection}`;
@@ -706,6 +755,10 @@ function StandaloneEntityList({
     effectiveMode,
   } = useCrudList(entity, {
     enabled: !isPreview,
+    // Editing: stored rows (the default language in the field, translations in their
+    // own columns), so a cell never saves a translation as the default-language value
+    translate: !isEditing,
+    barSort: false, // the table has column sort; its bar has hideSort
     pagination,
     searchQuery,
     ...((queryOptions || parent) && {
@@ -730,6 +783,11 @@ function StandaloneEntityList({
     ? // why: public `preview` prop is untyped records (Record<string, unknown>); rows are trusted to match the entity
       (preview as EntityData[])
     : fetchedData;
+  // Editing: each translation as its own cell (`nameI18n.en`)
+  const tableRows =
+    translatedFields.length > 0
+      ? filteredData.map((row) => withTranslationCells(row, translatedFields, contentLanguages))
+      : filteredData;
   const loading = isPreview ? false : fetchLoading;
   // The read failed: shown as an error, never as an empty table
   const listError = isPreview ? null : fetchError;
@@ -738,7 +796,6 @@ function StandaloneEntityList({
   const { bulk } = useCrud(entity);
 
   // In-place editing: unsaved cell values, keyed by record id
-  const isEditing = editable && !isPreview;
   const viewerRole = useAuthSafe('userRole');
   const [pendingChanges, setPendingChanges] = useState<TablePendingChanges>({});
   // Checked rows (bulk delete); DataTable drops rows that leave the data
@@ -765,10 +822,15 @@ function StandaloneEntityList({
     const sent = pendingChanges;
     try {
       const { failed } = await bulk({
-        updates: Object.entries(sent).map(([id, patch]) => ({
-          id,
-          patch: patch as Partial<EntityData>,
-        })),
+        updates: Object.entries(sent).map(([id, cells]) => {
+          const stored = filteredData.find((row) => row.id === id);
+          if (!stored) throw new Error(`EntityList: edited row "${id}" is not in the list.`);
+          return {
+            id,
+            // Translation cells → the stored companion with the edited languages
+            patch: translationPatch(stored, cells, translatedFields) as Partial<EntityData>,
+          };
+        }),
       });
       const failedIds = new Set(failed.map((f) => f.id));
       setPendingChanges(
@@ -828,12 +890,6 @@ function StandaloneEntityList({
     setFailedCount(failedIds.size);
   };
 
-  // Generate columns from entity.listFields or entity.fields.
-  // A nested list hides its parent column: every row has the same parent.
-  const fieldsToShow = (entity.listFields || Object.keys(entity.fields)).filter(
-    (fieldName) => fieldName !== parent?.field
-  );
-
   const dataColumns = entityColumns<EntityData>(entity, fieldsToShow, {
     t,
     language,
@@ -841,6 +897,7 @@ function StandaloneEntityList({
     referenceData,
     editing: isEditing,
     interactive: !isPreview,
+    ...(isEditing && { contentLanguages }),
   });
 
   const columns: TableColumn<EntityData>[] = [
@@ -898,7 +955,7 @@ function StandaloneEntityList({
         />
       ) : (
         <DataTable
-          data={filteredData}
+          data={tableRows}
           columns={columns}
           sortable={!isPreview}
           searchable={false}
@@ -1061,7 +1118,7 @@ function linkFieldOf(entity: AnyEntity, parentField: string): string | null {
  *   search, export or pagination); Add opens the picker (link table) or adds a
  *   blank row, never navigates;
  * - **standalone with `extend`**: filters, search, pagination, export, own Save
- *   (rows and extensions in one write; deletes wait for it), Add opens the
+ *   (row by row: the rows, then their extensions; deletes wait for it), Add opens the
  *   create page.
  * `editable={false}`: read-only (no Add, no selection, no delete).
  */
@@ -1079,7 +1136,7 @@ function RowsEntityList({
   extraColumns,
   actions,
   extend,
-}: ListProps) {
+}: RowsListProps) {
   const navigate = useNavigate();
   const base = basePath ?? `/${entity.collection}`;
   const viewerRole = useAuthSafe('userRole');
@@ -1101,10 +1158,8 @@ function RowsEntityList({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
-  /** Why the last own Save did not write (invalid rows count, or the write error). */
+  /** Why the last own Save could not run at all (refused rows are marked on their cells). */
   const [saveError, setSaveError] = useState<string | null>(null);
-  /** Cells the last own Save did not write (partial success): in error until edited. */
-  const [failedCells, setFailedCells] = useState<FailedCells>({});
   const { t: tCrud } = useTranslation('crud');
   const { t, language } = useTranslation([entity.namespace, 'crud']);
 
@@ -1144,15 +1199,9 @@ function RowsEntityList({
       );
   const data = shownIds ? rows.base.filter((row) => shownIds.has(row.id)) : rows.base;
   const checkedIds = selectedIds.filter((id) => baseById.has(id));
-  // Cell errors: the cells the last Save rejected (while their value is the one sent),
-  // the entity's rules on the edited rows over them
-  const itemsById = new Map(rows.items.map((row) => [row.id, row]));
-  const cellErrors = failedCellErrors(failedCells, (id, field) =>
-    itemsById.get(id)?.[field]
-  );
-  for (const [id, fields] of Object.entries(rows.errors)) {
-    cellErrors[id] = { ...cellErrors[id], ...fields };
-  }
+  // Cell errors: the entity's rules on the edited rows, and the cells the last
+  // Save refused while their value is the one sent (`rows.errors`).
+  const cellErrors = rows.errors;
   const isEditing =
     editable &&
     (rows.access.update || rows.extensionFields.some((field) => field.editable));
@@ -1185,39 +1234,15 @@ function RowsEntityList({
     else navigate(`${base}/${id}`);
   };
 
+  // Row by row: refused rows keep their edits, their cells marked (`rows.errors`);
+  // the hook shows one message. Only a save that could not run shows here.
   const save = async () => {
     setSaving(true);
     setSaveError(null);
-    setFailedCells({});
-    // What this save sends: a failure's index / id points into it
-    const sent = rows.edits;
     try {
-      const result = await rows.save();
-      if (result) {
-        setFailedCells(
-          failedCellsOf(
-            result.failed,
-            (failure) => {
-              if (failure.op === 'insert') {
-                const added =
-                  failure.index === undefined ? undefined : sent.added[failure.index];
-                if (!added) return null;
-                const { id, ...values } = added;
-                return { id, values: { ...values, ...sent.changes[id] } };
-              }
-              const patch =
-                failure.op === 'update' && failure.id !== undefined
-                  ? sent.changes[failure.id]
-                  : undefined;
-              return patch ? { id: failure.id!, values: patch } : null;
-            },
-            saveFailureMessage(entity, t)
-          )
-        );
-      }
-    } catch (error) {
-      // Not written: every edit stays pending. Invalid rows: the count (cells show each field).
-      setSaveError(error instanceof Error ? error.message : tCrud('form.saveFailed'));
+      await rows.save();
+    } catch {
+      setSaveError(tCrud('form.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -1320,7 +1345,7 @@ function RowsEntityList({
       variant="primary"
       render={({ children, ...renderProps }) => (
         <Link
-          path={parent ? childCreatePath(base, parent) : `${base}/new`}
+          path={parent && parent.value !== null ? childCreatePath(base, { field: parent.field, value: parent.value }) : `${base}/new`}
           {...renderProps}
         >
           {children}
@@ -1458,7 +1483,6 @@ function RowsEntityList({
                   onDiscard={() => {
                     rows.discard();
                     setSaveError(null);
-                    setFailedCells({});
                   }}
                 />
               ),

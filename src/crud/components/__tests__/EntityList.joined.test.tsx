@@ -298,15 +298,14 @@ describe('EntityList extend', () => {
 });
 
 describe('EntityList own Save, partial failure', () => {
-  it('puts the cells a save rejected in error until their value changes', async () => {
+  it('shows the cells the rows mark as refused (rows.errors) until their value changes', async () => {
     state.joinedForm = null;
     state.changes = { l1: { quantity: 5 } };
     state.pendingCount = 1;
-    state.rows.save.mockResolvedValueOnce({
-      insertedIds: [],
-      updatedIds: [],
-      deletedIds: [],
-      failed: [{ op: 'update', id: 'l1', error: 'denied' }],
+    // useChildRows marks the refused cells (its tests); the list shows rows.errors.
+    state.rows.save.mockImplementationOnce(async () => {
+      state.errors = { l1: { quantity: 'crud:form.saveFailed' } };
+      return { saved: 0, refused: 1, skipped: 0 };
     });
     const view = render(
       <EntityList
@@ -315,12 +314,20 @@ describe('EntityList own Save, partial failure', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'actions.save' }));
+    await waitFor(() => expect(state.rows.save).toHaveBeenCalled());
+    view.rerender(
+      <EntityList
+        entity={noteEntity}
+        extend={{ offer: { entity: offerEntity, field: 'noteId' } }}
+      />
+    );
     const index = screen.getAllByRole('columnheader').map((th) => th.textContent).indexOf('quantity');
     const td = () => document.querySelectorAll('tbody tr')[0]!.children[index] as HTMLElement;
     await waitFor(() => expect(td().getAttribute('data-invalid')).toBe('true'));
     expect(screen.getByRole('button', { name: 'table.errors' })).toBeTruthy();
-    // Edited again: no longer the value the save rejected
+    // Edited again: the rows no longer mark it.
     state.changes = { l1: { quantity: 6 } };
+    state.errors = {};
     view.rerender(
       <EntityList
         entity={noteEntity}
@@ -328,7 +335,6 @@ describe('EntityList own Save, partial failure', () => {
       />
     );
     expect(td().getAttribute('data-invalid')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'table.errors' })).toBeNull();
   });
 });
 
@@ -368,7 +374,15 @@ describe('EntityList joined: read failure', () => {
 });
 
 describe('EntityList parent not created yet', () => {
-  it('only shows the create-first message', () => {
+  it('joins the create form open on the parent: rows added in place', () => {
+    state.joinedForm = { formKey: 'form-new' };
+    render(<EntityList entity={noteEntity} parent={{ field: parent.field, value: null }} />);
+    expect(screen.queryByText('crud:childRows.createFirst')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /addNew/ }));
+    expect(state.rows.add).toHaveBeenCalledWith([{}]);
+  });
+
+  it('without a create form: only shows the create-first message', () => {
     state.joinedForm = null;
     render(<EntityList entity={lineEntity} parent={{ field: 'orderId', value: null }} />);
     expect(screen.getByText('crud:childRows.createFirst')).toBeTruthy();

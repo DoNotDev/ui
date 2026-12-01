@@ -256,6 +256,8 @@ A footer inside `main` (`scroll`, or a `<footer>` rendered after the page) keeps
 
 While an `ActionBar` (`@donotdev/components`) is shown, the layout reserves its height at the bottom (`--action-bar-height`, set by the bar on `<html>`), so the end of the page and the footer, in either mode, scroll above the bar instead of under it.
 
+When the footer is a fixed row at the bottom of the screen (footer mode not `scroll`; on phones and tablets only `fixed`), the layout publishes its measured height as `--footer-row-height` on `<html>` (ResizeObserver; absent when the footer scrolls with the page, is hidden or not rendered). A bottom `Floating` (`@donotdev/components`) sits above it, summed with `--action-bar-height`, instead of being drawn over the footer.
+
 Set `footerMode` in your preset config or in the `layout` prop:
 ```tsx
 <ViteAppProviders

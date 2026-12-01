@@ -40,6 +40,7 @@ import Breadcrumbs from '../../components/layout/components/Breadcrumbs';
 import { GoToWrapper } from '../../routing';
 import { DEFAULT_SLOTS } from './config/defaults';
 import { presetRegistry } from './config/presets';
+import { useFixedFooterHeight } from './useFixedFooterHeight';
 import { useNavigationProgress } from './useNavigationProgress';
 import {
   DnDevHeader,
@@ -114,6 +115,7 @@ export const DnDevLayout = ({
   // Route detection for animations
   const pathname = useRoutePath();
   const mainRef = useRef<HTMLElement>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
 
   // Platform content handling
   const content = children;
@@ -321,6 +323,10 @@ export const DnDevLayout = ({
     return <DnDevFooter app={app} />;
   }, [layout?.footer, config.footer, app]);
 
+  // The footer row at the bottom of the screen (not inside main) publishes its height, so a
+  // bottom Floating control sits above it (`--footer-row-height`, like `--action-bar-height`)
+  useFixedFooterHeight(layoutRef, !footerInline, resolvedFooter);
+
   // Resolve mergedbar with consumer overrides
   const resolvedMergedBar = useMemo(() => {
     if (!config.mobile?.mergedBar) return null;
@@ -485,6 +491,7 @@ export const DnDevLayout = ({
     //   on the wrapper itself, so the app's :root overrides in themes.css still
     //   win. Both resolve on the first paint, with or without JavaScript.
     <div
+      ref={layoutRef}
       className={cn('dndev-layout', className)}
       data-layout={effectivePreset || undefined}
       data-density={effectiveDensity}

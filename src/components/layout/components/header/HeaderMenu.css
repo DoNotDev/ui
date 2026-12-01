@@ -19,6 +19,50 @@
   z-index: calc(var(--z-header) + 1);
 }
 
+/* Its rows sit inset from the panel's edges (a dropdown's .dndev-menu-content has none):
+   a filled control (a sign-up CTA, the current page's tint) keeps a margin instead of
+   touching the border. */
+.dndev-menu-content.dndev-header-menu-panel {
+  padding: var(--gap-sm);
+}
+
+/* Its rows are menu rows, whatever renders them (links, buttons, the language trigger): they
+   hover with the menu-row tint. A ghost Button's own hover only recolours the label to
+   --primary, invisible where --primary is the text colour (owner 2026-12-01, S13: "we lost
+   the hover"). The current page keeps its underline, no tint. */
+.dndev-header-menu-panel
+  .dndev-interactive:hover:not(:disabled):not([data-active='true']) {
+  background: rgb(from var(--primary) r g b / 0.1);
+}
+
+/* HeaderPriorityMenu (owner 2026-12-01). The last control's label or icon ends on the content
+   edge, like the page content under the header: a ghost control's end padding (--gap-sm, the
+   interactive padding) hangs past the edge. The control is the burger when it shows, else the
+   last item of the row. Ghost only: a bordered control never crosses the edge. */
+.dndev-header-priority:not(:has(> [data-header-burger])) > [data-header-items]:has(> :last-child .dndev-interactive[data-variant='ghost']),
+.dndev-header-priority > [data-header-burger]:not([data-unmeasured]):has(.dndev-interactive[data-variant='ghost']) {
+  margin-inline-end: calc(-1 * var(--gap-sm));
+}
+
+/* Before the browser has measured (server HTML, hydration), the burger is in the HTML (a phone
+   needs it); from laptop width up, where the controls fit, it is hidden, so no width jumps when
+   the measure decides. 1024px = BREAKPOINT_THRESHOLDS.laptop (CSS variables don't work in @media). */
+@media (width >= 1024px) {
+  .dndev-header-priority > [data-header-burger][data-unmeasured] {
+    display: none;
+  }
+
+  .dndev-header-priority:has(> [data-header-burger][data-unmeasured]) > [data-header-items]:has(> :last-child .dndev-interactive[data-variant='ghost']) {
+    margin-inline-end: calc(-1 * var(--gap-sm));
+  }
+}
+
+@media (width < 1024px) {
+  .dndev-header-priority > [data-header-burger][data-unmeasured]:has(.dndev-interactive[data-variant='ghost']) {
+    margin-inline-end: calc(-1 * var(--gap-sm));
+  }
+}
+
 @media (width < 1024px) {
   .dndev-header-menu-inline {
     display: none;

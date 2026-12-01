@@ -14,6 +14,7 @@ export * from './useAuthSafe';
 export * from './useFormStoreSafe';
 export * from './useAuthVisibility';
 export * from './useStripeBillingSafe';
+export * from './useChatbotSafe';
 export * from './useBillingVisibility';
 
 export * from './useCrudSafe';

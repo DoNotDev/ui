@@ -49,6 +49,7 @@ import { UIProviders } from '../internal/providers/UIProviders';
 import { AuthReturnTo } from '../routing/AuthReturnTo';
 import { useIsNotFoundDocument } from '../routing/NotFoundDocument';
 import { PasswordResetCallback } from '../utils/useAuthSafe';
+import { ChatBot } from '../utils/useChatbotSafe';
 
 // Null fallback for lazy components that fail to load (e.g., optional auth dependency absent)
 const NullFallback = () => null;
@@ -273,6 +274,9 @@ export function NextJsAppProviders(props: NextJsAppProvidersProps) {
                     <Suspense fallback={null}>
                       <RedirectOverlay />
                     </Suspense>
+
+                    {/* Decision-tree bot: only with appConfig.ai.chatbot (lazy chunk, own boundary) */}
+                    <ChatBot />
                   </UIProviders>
                 </ReactQueryStreamedHydration>
               </QueryProviders>

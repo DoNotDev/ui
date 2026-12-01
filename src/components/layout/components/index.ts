@@ -18,6 +18,11 @@ export { default as CacheSettings } from './header/CacheSettings';
 export { default as DropdownNavigation } from './DropdownNavigation';
 export { default as FloatingLanguageSwitcher } from './FloatingLanguageSwitcher';
 export { default as HeaderMenu } from './header/HeaderMenu';
+export { default as HeaderPriorityMenu } from './header/HeaderPriorityMenu';
+export type {
+  HeaderPriorityItem,
+  HeaderPriorityMenuProps,
+} from './header/HeaderPriorityMenu';
 export { default as HeaderNavigation } from './header/HeaderNavigation';
 export { default as Notifications } from './Notifications';
 export { default as SettingsMenu } from './header/SettingsMenu';

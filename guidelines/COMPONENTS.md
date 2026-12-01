@@ -21,9 +21,10 @@
 - **AppTitle** - App title display component.
 - **GameTitle** - Game title component for game preset.
 - **Breadcrumbs** - Breadcrumb navigation component. Auto-generated from the route, or `items` (`{ label, href? }`, the last one is the current page, not a link), `showHome`. Wraps on narrow screens; flush with the content edge in page content (the layout's breadcrumb bar insets it).
-- **HeaderNavigation** - Header navigation menu component. `path`: one route as a single link (label from the page's `<namespace>:title`, icon from its PageMeta, active on the route and its child routes, nothing rendered if the user may not see it); with `badge` (a count, `0` = none) the count shows on the icon and is added to the link's accessible name ("Orders (3)"). Works in a header row or a sidebar: active is an `--accent` underline in the header, the fill elsewhere (sidebar, dropdowns, burger panels).
+- **HeaderNavigation** - Header navigation menu component. `path`: one route as a single link (label from the page's `<namespace>:title`, icon from its PageMeta, active on the route and its child routes, nothing rendered if the user may not see it); with `badge` (a count, `0` = none) the count shows on the icon and is added to the link's accessible name ("Orders (3)"). Works in a header row or a sidebar: active is an `--accent` underline in the header and its burger panel, the fill elsewhere (sidebar, dropdowns).
 - **DropdownNavigation** - Dropdown navigation menu.
 - **HeaderMenu** - Header controls inline from 1024px up, behind a hamburger below (CSS switch, no hydration swap). Popups inside it (DropdownMenu, Dialog) work from the burger panel.
+- **HeaderPriorityMenu** - Header controls in priority order (Priority+): `pinned` (always in the row, e.g. the cart), then `items` (`{ key, node }[]`) as many as fit, the rest in a burger with `menu` (always in the burger). Without `menu` there is no burger while every item fits (owner 2026-12-01): put controls that should stay in the row when there is room (language, sign-out) last in `items`. Works at every width; the server HTML already shows the items that fit (wrapping clipped row), no jump on hydration. Place it last in the header row.
 - **SettingsMenu** - Settings menu component.
 - **ThemeToggle** - Theme toggle button component.
 - **CacheSettings** - Cache settings component.

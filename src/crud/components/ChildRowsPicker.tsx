@@ -71,7 +71,7 @@ export default function ChildRowsPicker({
 }: ChildRowsPickerProps) {
   const { t } = useTranslation([entity.namespace, 'crud']);
   const { t: tCrud } = useTranslation('crud');
-  const list = useCrudList(entity, { pagination: 'client' });
+  const list = useCrudList(entity, { pagination: 'client', barSort: false });
   const referenceData = useReferenceResolver(entity);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -148,6 +148,7 @@ export default function ChildRowsPicker({
           fieldsToFilter={fields}
           viewerRole={viewerRole}
           filterKey={filterKey}
+          hideSort
         />
         <Input
           placeholder={tCrud('actions.searchPlaceholder')}

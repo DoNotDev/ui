@@ -15,7 +15,7 @@
  */
 
 import * as aiModule from '@donotdev/ai';
-import type { AIAuthState } from '@donotdev/ai';
+import type { AIAuthState, UseAIChatConfig } from '@donotdev/ai';
 import type { AIAPI } from '@donotdev/core';
 import { DEGRADED_AI_API } from '@donotdev/core';
 
@@ -24,7 +24,11 @@ export type { AIAuthState } from '@donotdev/ai';
 
 // Check if real hook exists (will be undefined if Vite aliased to empty module)
 const realUseAI:
-  | (<K extends keyof AIAPI>(key: K, authState?: AIAuthState) => AIAPI[K])
+  | (<K extends keyof AIAPI>(
+      key: K,
+      authState: AIAuthState | undefined,
+      config: UseAIChatConfig
+    ) => AIAPI[K])
   | undefined = aiModule?.useAI;
 
 /**
@@ -43,23 +47,25 @@ function useAIStub<K extends keyof AIAPI>(key: K): AIAPI[K] {
  *
  * @param key - Property name to access from AI API
  * @param authState - Auth state from useAIAuth or useAuthSafe
+ * @param config - Chat config (the app's provider, model and pricing; see useAIChat)
  * @returns The AI API value, or degraded value if AI unavailable
  *
  * @example
  * ```typescript
  * const authState = useAIAuth();
- * const append = useAISafe('append', authState);
- * const messages = useAISafe('messages', authState);
- * const isLoading = useAISafe('isLoading', authState);
- * const cost = useAISafe('cost', authState);
+ * const append = useAISafe('append', authState, chatConfig);
+ * const messages = useAISafe('messages', authState, chatConfig);
+ * const isLoading = useAISafe('isLoading', authState, chatConfig);
+ * const cost = useAISafe('cost', authState, chatConfig);
  * ```
  */
 export function useAISafe<K extends keyof AIAPI>(
   key: K,
-  authState?: AIAuthState
+  authState: AIAuthState | undefined,
+  config: UseAIChatConfig
 ): AIAPI[K] {
   if (realUseAI) {
-    return realUseAI(key, authState);
+    return realUseAI(key, authState, config);
   }
   return useAIStub(key);
 }
