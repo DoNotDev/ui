@@ -2,13 +2,15 @@
 
 import type { AppMetadata } from '@donotdev/core';
 
+import { COOKIE_SETTINGS_PATH } from './footerShared';
+
 export interface FooterLegalLink {
   path: string;
   label: string;
 }
 
 const DEFAULT_LINKS: FooterLegalLink[] = [
-  { path: '#cookie-settings', label: 'footer.legal.cookieSettings' },
+  { path: COOKIE_SETTINGS_PATH, label: 'footer.legal.cookieSettings' },
   { label: 'footer.legal.privacyPolicy', path: '/privacy' },
   { label: 'footer.legal.termsOfService', path: '/terms' },
 ];
@@ -35,5 +37,5 @@ export const getLegalLinks = (
   const links = footerConfig?.legalLinks ?? DEFAULT_LINKS;
   return cookieNoticeRequired
     ? links
-    : links.filter((link) => link.path !== '#cookie-settings');
+    : links.filter((link) => link.path !== COOKIE_SETTINGS_PATH);
 };

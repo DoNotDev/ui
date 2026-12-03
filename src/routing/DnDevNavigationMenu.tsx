@@ -228,7 +228,7 @@ export const DnDevNavigationMenu: ComponentType<DnDevNavigationMenuProps> = ({
                 <Link
                   path={item.path!}
                   className={cn('dndev-interactive')}
-                  data-role="nav-trigger"
+                  data-role="nav-link"
                   aria-current={item.active ? 'page' : undefined}
                   data-active={item.active ? 'true' : undefined}
                 >
@@ -259,7 +259,7 @@ export const DnDevNavigationMenu: ComponentType<DnDevNavigationMenuProps> = ({
                         <Link
                           path={item.path!}
                           className={cn('dndev-interactive')}
-                          data-role="menu-item"
+                          data-role="nav-link"
                           aria-current={item.active ? 'page' : undefined}
                           data-active={item.active ? 'true' : undefined}
                         >

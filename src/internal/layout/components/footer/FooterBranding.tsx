@@ -12,7 +12,13 @@
 
 import { ExternalLink } from 'lucide-react';
 
-import { useAppConfig, getPlatformEnvVar } from '@donotdev/core';
+import { getPlatformEnvVar } from '@donotdev/core';
+
+import {
+  FOOTER_BRANDING_ICON_STYLE,
+  FOOTER_BRANDING_STYLE,
+  getFooterBranding,
+} from './footerShared';
 
 export interface FooterBrandingProps {
   /** Additional CSS classes */
@@ -32,31 +38,18 @@ export interface FooterBrandingProps {
 export const FooterBranding: React.ComponentType<FooterBrandingProps> = ({
   className,
 }) => {
-  const appUrl = getPlatformEnvVar('APP_URL');
-  const isFrameworkSite = appUrl === 'https://donotdev.com';
+  const { href, label } = getFooterBranding(getPlatformEnvVar('APP_URL'));
 
   return (
     <a
-      href={
-        isFrameworkSite
-          ? 'https://www.ambroise-park.com'
-          : 'https://donotdev.com'
-      }
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
       className={className}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 'var(--gap-sm)',
-        fontSize: 'var(--font-size-xs)',
-      }}
+      style={FOOTER_BRANDING_STYLE}
     >
-      {isFrameworkSite ? 'AMBROISE-PARK' : 'DoNotDev'}
-      <ExternalLink
-        style={{ width: '12px', height: '12px' }}
-        aria-hidden="true"
-      />
+      {label}
+      <ExternalLink style={FOOTER_BRANDING_ICON_STYLE} aria-hidden="true" />
     </a>
   );
 };

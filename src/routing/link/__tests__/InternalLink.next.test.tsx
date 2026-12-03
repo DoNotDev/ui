@@ -60,6 +60,13 @@ describe('InternalLink (Next.js, next/link)', () => {
     );
   });
 
+  it('keeps the localized href when a loosely typed caller also passes a raw href', () => {
+    // NavigationMenu hands `href={path}` to its LinkComponent next to `path`
+    const loose = { path: '/about', href: '/about' } as unknown as { path: string };
+    render(<InternalLink {...loose}>About</InternalLink>);
+    expect(screen.getByRole('link', { name: 'About' }).getAttribute('href')).toBe('/en/about');
+  });
+
   it('prefetch default true → next/link default (null); false → disabled', () => {
     render(<InternalLink path="/a">A</InternalLink>);
     expect(nextLinkProps.last.prefetch).toBeNull();

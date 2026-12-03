@@ -6,7 +6,7 @@
  * @description Header controls in priority order: as many as fit stay in the row, the rest move
  * into a burger (Priority+ pattern), at every width.
  *
- * @version 0.1.0
+ * @version 0.1.1
  * @since 0.3.8
  * @author AMBROISE PARK Consulting
  */
@@ -48,6 +48,10 @@ const BAR: CSSProperties = {
   position: 'relative',
   minInlineSize: 0,
   blockSize: '100%',
+  // Never clipped by the row it sits in (a row Stack hides its children's overflow): the last
+  // control hangs past this box on purpose (HeaderMenu.css, -gap-sm) and was cut off (owner
+  // 2026-12-02). The items row inside keeps its own clip for the measure.
+  overflow: 'visible',
 };
 
 /** Measuring copy of the items: invisible, out of the flow, not focusable. */
@@ -76,6 +80,15 @@ const ITEMS_ROW: CSSProperties = {
 };
 
 const ITEM: CSSProperties = { blockSize: '100%' };
+
+/**
+ * `pinned` and the burger keep their own width, whatever the room: only the items row shrinks.
+ * Before the browser has measured (server HTML, hydration pass) a phone row has no room for the
+ * items, and a shrinking burger box (`rigid` only stops its children shrinking) squeezed to
+ * 27 px while its 50 px button ran past the screen edge: no burger until hydration (owner
+ * 2026-12-03, startup flash).
+ */
+const FIXED = 'none';
 
 /**
  * Empty first item of the row: a flex line always keeps its first item, even when it does not
@@ -247,6 +260,7 @@ export function HeaderPriorityMenu({
         gap="tight"
         width="fit"
         rigid
+        flex={FIXED}
       >
         {pinned}
       </Stack>
@@ -284,6 +298,7 @@ export function HeaderPriorityMenu({
           gap="tight"
           width="fit"
           rigid
+          flex={FIXED}
           data-header-burger=""
           data-unmeasured={burgerUnmeasured || undefined}
         >

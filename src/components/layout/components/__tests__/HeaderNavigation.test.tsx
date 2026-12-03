@@ -49,6 +49,14 @@ describe('HeaderNavigation single-item mode', () => {
     expect(html).not.toContain('data-active');
   });
 
+  // Owner 2026-12-01: a link to a page is a nav link, not a ghost Button
+  it('renders the route as a nav link', () => {
+    nav.isActive = false;
+    const html = renderToString(<HeaderNavigation path="/catalogue" />);
+    expect(html).toContain('data-role="nav-link"');
+    expect(html).not.toContain('data-variant');
+  });
+
   it('renders nothing for a route the user may not see', () => {
     expect(renderToString(<HeaderNavigation path="/pro" />)).toBe('');
   });

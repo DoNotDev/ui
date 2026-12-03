@@ -7,7 +7,6 @@ const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock('@donotdev/ui/routing/hooks', () => ({
   useNavigate: () => navigate,
-  useLocalizedPath: () => (path: string) => `/en${path}`,
 }));
 
 import { InternalLink } from '../InternalLink.vite';
@@ -15,10 +14,10 @@ import { InternalLink } from '../InternalLink.vite';
 beforeEach(() => navigate.mockReset());
 
 describe('InternalLink (Vite, react-router)', () => {
-  it('renders a real <a href> in the current language', () => {
+  it('renders a real <a href> to the app path (one URL per page, no language prefix)', () => {
     render(<InternalLink path="/produits">Produits</InternalLink>);
     expect(screen.getByRole('link', { name: 'Produits' }).getAttribute('href')).toBe(
-      '/en/produits'
+      '/produits'
     );
   });
 

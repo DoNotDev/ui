@@ -3,9 +3,9 @@
 
 /**
  * @fileoverview Vite route path of the current URL
- * @description The router pathname (React Router strips the language basename).
+ * @description The router pathname (Vite URLs carry no language).
  *
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.2.3
  * @author AMBROISE PARK Consulting
  */
@@ -13,9 +13,9 @@
 import { useLocation as useRouterLocation } from 'react-router-dom';
 
 /**
- * Route path of the current URL: the pathname without its language prefix
- * (`/en/produits` → `/produits`). Same as `useLocation().pathname`; on Next it is the
- * one that stays safe in cached (static) renders.
+ * Route path of the current URL: the router pathname (Vite URLs carry no language).
+ * Same as `useLocation().pathname`; on Next it is the one that stays safe in cached
+ * (static) renders.
  *
  * @returns Route path, always starting with `/`
  *

@@ -27,6 +27,8 @@ vi.mock('@donotdev/core', async () => {
   const routeMatch = await import('../../../../../../core/utils/src/common/routeMatch');
   return {
     ...languagePath,
+    // Next: one URL per language with 2+ languages
+    hasLanguageUrls: languagePath.isMultilingual,
     ...headTags,
     ...routeMatch,
     getLanguageRouting: () => ({ languages: ['fr'], defaultLanguage: 'fr' }),

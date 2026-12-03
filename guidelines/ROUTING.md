@@ -41,7 +41,7 @@ import { Link, DnDevNavigationMenu } from '@donotdev/ui';
 
 Internal paths render a real `<a href>` on both platforms (via `@donotdev/ui/routing/link`, resolved like `routing/hooks`):
 - **Next.js:** `next/link`. `prefetch` (default `true`): guests get next/link's default prefetch (production only: static routes fully, dynamic routes up to the nearest `loading.js`); signed-in visitors (`useAuth('isAuthenticated')`, cookie snapshot until the provider is ready) get `prefetch={true}`, the full route of each visible link, because their pages render per request (session tree) and the default skips them. `prefetch={false}` disables it for everyone. An `onClick` calling `preventDefault()` cancels the navigation.
-- **Vite:** `<a href>` navigated by react-router; `prefetch` has no effect.
+- **Vite:** `<a href>` navigated by react-router; `prefetch` has no effect. The `href` is the app path: one URL per page, the language lives in the language store (core `I18N.md`, Language and URLs).
 - Modifier / middle clicks keep the browser default (new tab). External URLs (`http(s)`, `mailto:`, `tel:`) are plain `<a target="_blank">`. Cards (`href`) and Tables render links through `Link`, so they get the same behaviour.
 - String `icon` names (`"Package"`) load per icon (own chunk); prefer an imported component (`icon={Package}`) for server-rendered icons.
 

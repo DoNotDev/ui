@@ -22,7 +22,6 @@ import { entityReadSchemas } from '../../../../../../core/config/utils/entityRec
 import { productEntity } from '@dndev/test-entities';
 
 const BASE = 'https://shop.example';
-const FR_EN = { languages: ['fr', 'en'], defaultLanguage: 'fr' };
 const MAPPING = [
   { path: '/about', meta: { namespace: 'about' } },
   {
@@ -37,7 +36,7 @@ const EN: Record<string, string> = {
 };
 const t = (key: string, options?: { defaultValue?: string }) =>
   EN[key] ?? options?.defaultValue ?? key;
-const page = vi.hoisted(() => ({ pathname: '/produits/serum' }));
+const page = vi.hoisted(() => ({ pathname: '/produits/serum', shown: 'en' }));
 
 vi.mock('@donotdev/core', async () => {
   const languagePath = await import(
@@ -51,10 +50,14 @@ vi.mock('@donotdev/core', async () => {
     ...headTags,
     ...routeMatch,
     isNextJs: () => false,
-    getLanguageRouting: () => ({ languages: ['fr', 'en'], defaultLanguage: 'fr' }),
+    // Vite: one URL per page, in the default language (English here)
+    hasLanguageUrls: () => false,
+    getLanguageRouting: () => ({ languages: ['en', 'fr'], defaultLanguage: 'en' }),
     // No record shown (layout store routeRecordLabel)
     useLayout: () => null,
     useTranslation: () => ({
+      // The language the visitor reads (language store)
+      language: page.shown,
       t: (key: string, options?: { defaultValue?: string }) =>
         ({ 'about:title': 'About', 'about:description': 'Who we are & "why"' })[key] ??
         options?.defaultValue ??
@@ -83,7 +86,7 @@ vi.mock('@donotdev/ui/routing/hooks', () => ({
   useUrlLanguage: () => 'en',
 }));
 
-/** The `<head>` the Vite build writes for an English page. */
+/** The `<head>` the Vite build writes for a page (default language: English). */
 async function prerenderedHeadOf(file: string): Promise<string> {
   const crud = {
     query: vi.fn(async () => ({
@@ -119,10 +122,9 @@ async function prerenderedHeadOf(file: string): Promise<string> {
     },
     entities: { productEntity },
     translate: () => t as never,
-    routing: FR_EN,
+    language: 'en',
     baseUrl: BASE,
     siteName: 'Shop',
-    hreflang: true,
     defaultNamespace: 'home',
     defaultImage: '/og-image.png',
     pageShell: () =>
@@ -147,6 +149,7 @@ const jsonLdTypes = () =>
  */
 async function loadPrerendered(file: string, pathname: string) {
   vi.resetModules();
+  page.shown = 'en';
   document.head.innerHTML = await prerenderedHeadOf(file);
   const prerendered = [...document.head.querySelectorAll('[data-rh]')];
   const title = document.title;
@@ -168,7 +171,7 @@ describe('AutoMetaTags on a Vite prerendered page', () => {
 
   it('record page: keeps every prerendered node, one BreadcrumbList (the record one)', async () => {
     const { view, prerendered, title, Fresh } = await loadPrerendered(
-      '/en/produits/serum.html',
+      '/produits/serum.html',
       '/produits/serum'
     );
     expect(prerendered.length).toBeGreaterThan(10);
@@ -178,7 +181,7 @@ describe('AutoMetaTags on a Vite prerendered page', () => {
     expect(count('meta[name="description"]')).toBe(1);
     expect(count('meta[property="og:title"]')).toBe(1);
     expect(count('link[rel="canonical"]')).toBe(1);
-    expect(count('link[hreflang]')).toBe(3);
+    expect(count('link[hreflang]')).toBe(0);
     expect(jsonLdTypes().filter((type) => type === 'BreadcrumbList')).toHaveLength(1);
     expect(jsonLdTypes().filter((type) => type === 'Product')).toHaveLength(1);
     const breadcrumb = [...document.head.querySelectorAll('script[type="application/ld+json"]')]
@@ -203,7 +206,7 @@ describe('AutoMetaTags on a Vite prerendered page', () => {
   });
 
   it('static page: keeps every prerendered node; the route breadcrumb is added once', async () => {
-    const { view, prerendered, title } = await loadPrerendered('/en/about.html', '/about');
+    const { view, prerendered, title } = await loadPrerendered('/about.html', '/about');
     expect(title).toBe('About | Shop');
     for (const node of prerendered) expect(node.isConnected).toBe(true);
     expect(count('meta[name="description"]')).toBe(1);
@@ -217,8 +220,27 @@ describe('AutoMetaTags on a Vite prerendered page', () => {
     view.unmount();
   });
 
+  it('a visitor reading another language gets the route identity, not the prerendered tags', async () => {
+    const { view, Fresh } = await loadPrerendered('/produits/serum.html', '/produits/serum');
+    page.shown = 'fr';
+    view.rerender(
+      <HelmetProvider>
+        <Fresh />
+      </HelmetProvider>
+    );
+    await helmetCommit();
+    expect(document.title).not.toBe('Bakuchiol Serum | Shop');
+    expect(jsonLdTypes()).not.toContain('Product');
+    expect(count('link[rel="canonical"]')).toBe(1);
+    expect(document.head.querySelector('link[rel="canonical"]')!.getAttribute('href')).toBe(
+      `${BASE}/produits/serum`
+    );
+    view.unmount();
+  });
+
   it('the browser derives the same identity tags as the build for that URL (client navigation)', async () => {
     vi.resetModules();
+    page.shown = 'en';
     document.head.innerHTML = ''; // no prerendered head: AutoMetaTags derives it
     page.pathname = '/about';
     const { AutoMetaTags: Fresh } = await import('../AutoMetaTags');
@@ -231,7 +253,7 @@ describe('AutoMetaTags on a Vite prerendered page', () => {
     const derived = document.head.innerHTML;
     view.unmount();
 
-    document.head.innerHTML = await prerenderedHeadOf('/en/about.html');
+    document.head.innerHTML = await prerenderedHeadOf('/about.html');
     const built = [...document.head.querySelectorAll('[data-rh]')].map((node) => node.outerHTML);
     const derivedHead = document.createElement('head');
     derivedHead.innerHTML = derived;

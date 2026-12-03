@@ -25,6 +25,7 @@ import type { NavigationRoute } from '@donotdev/core';
 
 import { Link } from '../../../routing/Link';
 import { NavigationItemComponent } from '../../../routing/NavigationItem';
+import { useNavigationItems } from '../../../routing/useNavigation';
 
 /**
  * Navigation menu item type (can have subroutes for dropdowns).
@@ -62,6 +63,7 @@ const DropdownNavigation: ComponentType<DropdownNavigationProps> = ({
   navigation,
   className,
 }) => {
+  const navigationItems = useNavigationItems();
   return (
     <Stack
       role="navigation"
@@ -87,12 +89,20 @@ const DropdownNavigation: ComponentType<DropdownNavigationProps> = ({
             contentAlign="start"
           />
         ) : item.path ? (
+          // A link to a page: a nav link (the look of every one; current page = a marker)
           <Button
             key={item.label + idx}
+            data-role="nav-link"
             icon={item.icon}
             aria-label={item.label}
             render={({ children, ...props }) => (
-              <Link path={item.path!} {...props}>
+              <Link
+                path={item.path!}
+                {...props}
+                {...(navigationItems.some(
+                  (route) => route.path === item.path && route.isActive
+                ) && { 'aria-current': 'page' as const, 'data-active': 'true' })}
+              >
                 {children}
               </Link>
             )}

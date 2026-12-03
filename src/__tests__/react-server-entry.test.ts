@@ -107,8 +107,14 @@ const SERVER_PACKAGES = new Set([
   'clsx',
   'class-variance-authority',
   '@donotdev/core',
+  '@donotdev/core/rsc',
   '@donotdev/components/sanitize-dom',
 ]);
+
+/** Server functions named like hooks (not React hooks): callable in a server module. */
+const SERVER_FUNCTIONS: Record<string, Set<string>> = {
+  '@donotdev/core/rsc': new Set(['useTranslation']),
+};
 
 /** Browser globals a server component must not read while rendering. */
 const BROWSER_GLOBALS = new Set([
@@ -252,6 +258,8 @@ function checkServerModule(
   const next: string[] = [];
   const clientValues = new Set<string>();
   const reactNamespaces = new Set<string>();
+  /** Server functions named like hooks (SERVER_FUNCTIONS), by local name. */
+  const serverFunctions = new Set<string>();
   /** Imported server component types (packages, server modules): not serializable. */
   const packageValues = new Set<string>();
   const isComponentName = (name: string) => /^[A-Z][A-Za-z0-9]*[a-z]/.test(name);
@@ -300,6 +308,10 @@ function checkServerModule(
         }
       }
       for (const { imported, local } of bindings) {
+        if (SERVER_FUNCTIONS[spec]?.has(imported)) {
+          serverFunctions.add(local);
+          continue;
+        }
         if (spec === 'react') {
           if (imported === 'default') reactNamespaces.add(local);
           else if (CLIENT_ONLY_REACT.has(imported)) {
@@ -369,7 +381,11 @@ function checkServerModule(
         : ts.isPropertyAccessExpression(callee)
           ? callee.name.text
           : '';
-      if (/^use[A-Z]/.test(name) && !SERVER_HOOKS.has(name)) {
+      if (
+        /^use[A-Z]/.test(name) &&
+        !SERVER_HOOKS.has(name) &&
+        !(ts.isIdentifier(callee) && serverFunctions.has(name))
+      ) {
         violations.push(`${where}: calls ${name}()`);
       }
       if (ts.isIdentifier(callee) && clientValues.has(callee.text)) {
@@ -544,7 +560,42 @@ const I18N_CONFIG = {
   eager: ['dndev'],
   mapping: {},
   content: {
-    demo: { en: { hello: 'Hello' }, fr: { hello: 'Bonjour' } },
+    demo: {
+      en: { hello: 'Hello', cgv: 'Terms of sale' },
+      fr: { hello: 'Bonjour', cgv: 'CGV' },
+    },
+    dndev: {
+      en: {
+        footer: {
+          legal: {
+            allRightsReserved: 'All rights reserved.',
+            cookieSettings: 'Cookie settings',
+            privacyPolicy: 'Privacy policy',
+          },
+        },
+      },
+      fr: {
+        footer: {
+          legal: {
+            allRightsReserved: 'Tous droits réservés.',
+            cookieSettings: 'Paramètres des cookies',
+            privacyPolicy: 'Confidentialité',
+          },
+        },
+      },
+    },
+  },
+};
+
+/** App metadata of the frame tree (shape of appConfig.app). */
+const FRAME_APP = {
+  name: 'Boutique',
+  footer: {
+    legalLinks: [
+      { path: '/legal/cgv', label: 'demo:cgv' },
+      { path: '/legal/privacy', label: 'footer.legal.privacyPolicy' },
+      { path: '#cookie-settings', label: 'footer.legal.cookieSettings' },
+    ],
   },
 };
 
@@ -553,7 +604,7 @@ const RSC_ENTRY = `
 import { renderToPipeableStream } from 'react-server-dom-webpack/server';
 import { createElement as h } from 'react';
 import { Stack, Text, Card } from '@donotdev/components/rsc';
-import { PageContainer } from '@donotdev/ui/rsc';
+import { FooterCopyright, FooterLegalLinks, PageContainer } from '@donotdev/ui/rsc';
 import { setRequestLanguage, useTranslation } from '@donotdev/core/rsc';
 
 globalThis._DNDEV_CONFIG_ = { i18n: ${JSON.stringify(I18N_CONFIG)} };
@@ -566,7 +617,19 @@ function Page() {
   setRequestLanguage('fr');
   return h(Stack, { gap: 'medium' }, h(Text, { as: 'h1' }, 'Title'), h(Greeting));
 }
+// An app's server frame footer (P3 layout split): server pieces in the request language
+function Frame() {
+  setRequestLanguage('fr');
+  const app = ${JSON.stringify(FRAME_APP)};
+  return h(
+    Stack,
+    { direction: 'row', wrap: 'wrap', justify: 'between' },
+    h(FooterCopyright, { app, year: 2026 }),
+    h(FooterLegalLinks, { app, direction: 'row', wrap: 'wrap', align: 'center' })
+  );
+}
 const trees = {
+  frame: h(Frame),
   presentational: h(Stack, { gap: 'medium' }, h(Text, { as: 'h1' }, 'Title'), h(Text, null, 'Body')),
   i18n: h(Page),
   island: h(Stack, null, h(Card, { title: 'Island' })),
@@ -584,12 +647,35 @@ renderToPipeableStream(trees[process.env.MODE], clientManifest, {
 }).pipe(process.stdout);
 `;
 
-/** SSR process: Flight payload (env FLIGHT) → HTML on stdout (react-dom/server). */
+/**
+ * SSR process: Flight payload (env FLIGHT) → HTML on stdout (react-dom/server). Client
+ * references load stand-ins (what the browser bundle would provide): the router Link
+ * as a plain anchor, every other island rendering its children (the tooltip; the
+ * cookie gate of an app with a cookie notice).
+ */
 const SSR_ENTRY = `
 import { Readable } from 'node:stream';
+import { createElement as h } from 'react';
 import { createFromNodeStream } from 'react-server-dom-webpack/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-const tree = await createFromNodeStream(Readable.from([Buffer.from(process.env.FLIGHT)]), { moduleMap: {}, serverModuleMap: null, moduleLoading: null });
+const passthrough = ({ children }) => children ?? null;
+const stubs = {
+  'ui/src/routing/Link.tsx': { Link: ({ path, children, ...props }) => h('a', { href: path, ...props }, children) },
+};
+// Next's compiled client loads modules through __next_require__ / __next_chunk_load__
+// Every export name is an own property (the client checks hasOwnProperty); no \`then\`
+// (a thenable module reads as an async one)
+const islands = new Proxy({}, {
+  get: (_, name) => (name === 'then' ? undefined : passthrough),
+  getOwnPropertyDescriptor: (_, name) =>
+    name === 'then' ? undefined : { value: passthrough, configurable: true, enumerable: true },
+});
+globalThis.__next_require__ = (id) => stubs[id] ?? islands;
+globalThis.__next_chunk_load__ = () => Promise.resolve();
+const moduleMap = new Proxy({}, {
+  get: (_, id) => new Proxy({}, { get: (_, name) => ({ id, chunks: [], name }) }),
+});
+const tree = await createFromNodeStream(Readable.from([Buffer.from(process.env.FLIGHT)]), { moduleMap, serverModuleMap: null, moduleLoading: null });
 process.stdout.write(renderToStaticMarkup(tree));
 `;
 
@@ -730,6 +816,10 @@ describe('rsc entries (@donotdev/components/rsc, @donotdev/ui/rsc)', () => {
         'components/src/atomic/Stack/index.tsx',
         'components/src/atomic/Text/index.tsx',
         'components/src/atomic/Button/index.tsx',
+        // Server footer pieces (P3 layout split): rendered on the server, never hydrated
+        'ui/src/internal/layout/components/footer/FooterBranding.rsc.tsx',
+        'ui/src/internal/layout/components/footer/FooterCopyright.rsc.tsx',
+        'ui/src/internal/layout/components/footer/FooterLegalLinks.rsc.tsx',
       ])
     );
     expect(rel(client)).toEqual(
@@ -738,6 +828,8 @@ describe('rsc entries (@donotdev/components/rsc, @donotdev/ui/rsc)', () => {
         'components/src/atomic/Dialog/index.tsx',
         'ui/src/components/layout/PageContainer.tsx',
         'ui/src/routing/404.tsx',
+        'ui/src/routing/Link.tsx',
+        'ui/src/components/cookie-consent/CookieNoticeGate.tsx',
       ])
     );
   }, 60_000);
@@ -784,6 +876,29 @@ describe('rsc entries (@donotdev/components/rsc, @donotdev/ui/rsc)', () => {
         /^(\d+):"ui\/src\/components\/layout\/PageContainer\.tsx"\n\d+:I\["\$\1",\[\],"PageContainer"\]/m
       );
       expect(flight).toContain('In page');
+    }, 60_000);
+
+    it('renders the server footer pieces: translated on the server, only links and the cookie gate as islands', async () => {
+      const flight = await renderFlight('frame');
+      // Islands: client references (import rows), never run on the server
+      expect(flight).toMatch(/^\d+:"ui\/src\/routing\/Link\.tsx"$/m);
+      expect(flight).toMatch(
+        /^\d+:"ui\/src\/components\/cookie-consent\/CookieNoticeGate\.tsx"$/m
+      );
+      // Server output: no client reference for the footer pieces or the layout primitives
+      expect(flight).not.toMatch(/Footer(Copyright|LegalLinks|Branding)/);
+      expect(flight).not.toMatch(/components\/src\/atomic\/(Stack|Button)\//);
+      // Labels translated on the server in the request language (fr), namespaced ones too
+      for (const text of ['Tous droits réservés.', 'CGV', 'Confidentialité', 'Paramètres des cookies']) {
+        expect(flight).toContain(text);
+      }
+
+      const html = await renderHtml(flight);
+      expect(html).toContain('>© 2026 Boutique. Tous droits réservés.</span>');
+      expect(html).toContain('href="/legal/cgv"');
+      expect(html).toContain('href="#cookie-settings"');
+      expect(html).toContain('href="https://donotdev.com"');
+      expect(html).not.toContain('Terms of sale');
     }, 60_000);
 
     it('translates in server components with the request language (@donotdev/core/rsc)', async () => {

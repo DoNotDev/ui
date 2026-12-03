@@ -27,6 +27,11 @@ describe('iconByName', () => {
     expect(renderToString(<Icon className="x" />)).toContain('lucide-gem');
   });
 
+  it('route icon from the build-time registry: the imported component itself', () => {
+    config.value = { routes: { icons: { Gem } } };
+    expect(iconByName('Gem', Palette)).toBe(Gem);
+  });
+
   it('other names: one stable lazy component per name', () => {
     expect(iconByName('Rocket', Palette)).toBe(iconByName('Rocket', Palette));
     expect(iconByName('Rocket', Palette)).not.toBe(iconByName('Anchor', Palette));

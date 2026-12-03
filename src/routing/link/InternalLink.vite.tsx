@@ -14,17 +14,17 @@
 import type { MouseEvent, ReactElement } from 'react';
 
 // Platform-specific hooks via conditional exports (vite-app → hooks.vite)
-import { useLocalizedPath, useNavigate } from '@donotdev/ui/routing/hooks';
+import { useNavigate } from '@donotdev/ui/routing/hooks';
 
 import { absolutePath } from './absolutePath';
 import type { InternalLinkProps } from './types';
 
 /**
- * Internal link (Vite): renders `<a href>` in the current language and navigates with the
- * router on a plain left click. Modifier / non-left clicks keep the browser default (new tab).
+ * Internal link (Vite): renders `<a href>` to the app path (one URL per page, no language
+ * in the URL) and navigates with the router on a plain left click. Modifier / non-left clicks keep the browser default (new tab).
  * `prefetch` has no effect (react-router has no prefetch).
  *
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.3.2
  * @author AMBROISE PARK Consulting
  */
@@ -37,7 +37,6 @@ export function InternalLink({
   ...anchorProps
 }: InternalLinkProps): ReactElement {
   const navigate = useNavigate();
-  const localize = useLocalizedPath();
 
   const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {
     // Honor browser native open-in-new-tab on modifier+click or non-left-click.
@@ -55,7 +54,7 @@ export function InternalLink({
   };
 
   return (
-    <a href={localize(path)} onClick={handleClick} {...anchorProps}>
+    <a href={path} onClick={handleClick} {...anchorProps}>
       {children}
     </a>
   );

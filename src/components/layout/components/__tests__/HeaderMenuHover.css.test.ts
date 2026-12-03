@@ -7,13 +7,12 @@ import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(resolve(__dirname, '../header/HeaderMenu.css'), 'utf8');
 
-// Owner 2026-12-01 (S13): the burger rows are menu rows (any .dndev-interactive); a ghost Button's
-// hover only recolours the label to --primary, invisible in a theme whose --primary is the text colour.
-describe('header burger rows hover', () => {
-  it('tint like menu rows, except the current page', () => {
-    expect(css).toMatch(
-      /\.dndev-header-menu-panel\s+\.dndev-interactive:hover:not\(:disabled\):not\(\[data-active='true'\]\) \{\s*background: rgb\(from var\(--primary\) r g b \/ 0\.1\);/
-    );
+// Owner 2026-12-01: the header's controls hover with the shared rule (ghost, nav-link: the tint,
+// patterns.css); the header adds no colour or hover rule of its own.
+describe('header hover', () => {
+  it('has no hover rule of its own', () => {
+    expect(css).not.toMatch(/:hover/);
+    expect(css).not.toContain('--primary');
   });
 });
 
@@ -22,8 +21,8 @@ describe('header priority menu: no burger jump, last label on the content edge',
     expect(css).toMatch(/@media \(width >= 1024px\) \{\s*\.dndev-header-priority > \[data-header-burger\]\[data-unmeasured\] \{\s*display: none;/);
   });
 
-  it('hangs the last ghost control\'s end padding past the content edge', () => {
+  it('hangs the last ghost control\'s or nav link\'s end padding past the content edge', () => {
     expect(css).toContain('margin-inline-end: calc(-1 * var(--gap-sm));');
-    expect(css).toContain(".dndev-header-priority > [data-header-burger]:not([data-unmeasured]):has(.dndev-interactive[data-variant='ghost'])");
+    expect(css).toContain(".dndev-header-priority > [data-header-burger]:not([data-unmeasured]):has(.dndev-interactive:is([data-variant='ghost'], [data-role='nav-link']))");
   });
 });

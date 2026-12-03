@@ -54,12 +54,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import type { RouteObject } from 'react-router-dom';
 
 import type { PageAuth, LayoutConfig, LayoutPreset } from '@donotdev/core';
-import {
-  applyFirstVisitLanguage,
-  getLanguageRouting,
-  splitLanguagePath,
-  useLayout,
-} from '@donotdev/core';
+import { useLayout } from '@donotdev/core';
 
 import { RootLayout } from './RootLayout';
 import { AuthGuard } from '../routing/AuthGuard';
@@ -311,7 +306,6 @@ interface CreateAppRouterOptions {
  */
 export function createAppRouter(options: CreateAppRouterOptions) {
   const { routeGroups, basename, layout } = options;
-  const routerBasename = languageBasename(basename);
 
   // Find HomePage route (path "/")
   const allRoutes = routeGroups.flatMap((group) => group.routes);
@@ -394,25 +388,5 @@ export function createAppRouter(options: CreateAppRouterOptions) {
   ];
 
   // Create and return router instance
-  return createBrowserRouter(routeConfig, { basename: routerBasename });
-}
-
-/**
- * Router basename for the URL's language: `/en` on `/en/…` (other languages live under
- * their prefix, the default language at the root), so routes, links and useLocation
- * work with app paths. A first visit to an unprefixed URL moves to the visitor's
- * language first (same rule as the Next proxy). One language: the basename unchanged.
- *
- * @param basename - App basename, if the app is not served at the domain root
- */
-function languageBasename(basename: string | undefined): string | undefined {
-  const routing = getLanguageRouting();
-  applyFirstVisitLanguage(routing.languages, routing.defaultLanguage);
-  const appBase = basename ?? '';
-  const { language, prefixed } = splitLanguagePath(
-    window.location.pathname.slice(appBase.length) || '/',
-    routing
-  );
-  if (!prefixed) return basename;
-  return `${appBase}/${language}`;
+  return createBrowserRouter(routeConfig, { basename });
 }

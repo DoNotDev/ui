@@ -82,7 +82,8 @@ function DnDevMergedBarComponent({
 
   // Build sheet content
   const sheetNode = (
-    <Stack direction="column" className="merged-bar-sheet-content">
+    // The phone menu sheet: the current page as a bar on the start edge, as in the burger
+    <Stack direction="column" className="merged-bar-sheet-content" data-nav-marker="start">
       {top && (
         <>
           {top}

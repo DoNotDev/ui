@@ -10,7 +10,7 @@
  * @author AMBROISE PARK Consulting
  */
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 
 // Import virtual modules to populate globalThis._DNDEV_CONFIG_ before any components load
 import 'virtual:env';
@@ -19,15 +19,8 @@ import 'virtual:i18n-mapping';
 import 'virtual:routes';
 import 'virtual:assets';
 
-import {
-  AppConfigProvider,
-  applyFirstVisitLanguage,
-  getI18nInstance,
-  getLanguageRouting,
-  getUrlLanguage,
-  LanguageNavigationProvider,
-} from '@donotdev/core';
-import type { AppProvidersProps, LanguageNavigate } from '@donotdev/core';
+import { AppConfigProvider } from '@donotdev/core';
+import type { AppProvidersProps } from '@donotdev/core';
 
 import { ViteStoresInitializer } from '../internal/initializers/ViteStoresInitializer';
 import { NavigationProvider } from '../internal/providers/NavigationProvider';
@@ -44,25 +37,15 @@ const HelmetProvider = lazy(() =>
 // Lazy loading causes "Invalid hook call" errors because React's dispatcher is null when the chunk loads
 // This has been tested - lazy loading NavigationProvider NEVER works, keep it eagerly imported
 
-/** Language of the browser URL (prefix, else the default language). */
-function currentUrlLanguage(): string {
-  return getUrlLanguage(window.location.pathname);
-}
-
-/** Stop the history listener of a router replaced by a language switch. */
-function useDisposeReplacedRouter(router: ReturnType<typeof createAppRouter>) {
-  const previous = useRef(router);
-  useEffect(() => {
-    if (previous.current !== router) previous.current.dispose();
-    previous.current = router;
-  }, [router]);
-}
-
 /**
  * ViteAppProviders - Vite platform-specific app providers
  *
  * Clean provider hierarchy with configuration via context (no prop drilling).
  * Uses React Router v7 data router pattern (RouterProvider + createBrowserRouter).
+ *
+ * One URL per page: the language is the language store's (client-side), never in the
+ * URL. A language switch changes it in place (`useLanguageSelector`): same URL, same
+ * router, the page re-renders in the new language.
  *
  * Provider hierarchy (outside router):
  * 1. AppConfigProvider (configuration context)
@@ -106,36 +89,10 @@ export function ViteAppProviders(props: AppProvidersProps) {
   // Virtual modules are loaded at module level (lines 20-26), so routes are available
   // HomePage.tsx is automatically assigned path "/" by RouteDiscovery convention
   // Memoized so the router instance is stable across re-renders (Item 86)
-  // The router runs under the URL's language prefix (createAppRouter basename). A
-  // language switch moves the URL to the other language's prefix and recreates the
-  // router under it: client-side, no document reload.
-  const [urlLanguage, setUrlLanguage] = useState(currentUrlLanguage);
   const router = useMemo(
     () => createAppRouter({ routeGroups, layout }),
-    // urlLanguage: a new router (new basename) per URL language
-    [routeGroups, layout, urlLanguage]
+    [routeGroups, layout]
   );
-  useDisposeReplacedRouter(router);
-
-  // Back/forward across languages: the router of the other prefix takes over
-  useEffect(() => {
-    const onPopState = () => {
-      // Same rule as a first visit (and as the Next proxy) for an unprefixed URL
-      const routing = getLanguageRouting();
-      applyFirstVisitLanguage(routing.languages, routing.defaultLanguage);
-      const language = currentUrlLanguage();
-      void getI18nInstance().changeLanguage(language);
-      setUrlLanguage(language);
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
-
-  const navigateToLanguage: LanguageNavigate = (url, language) => {
-    window.history.pushState(null, '', url);
-    void getI18nInstance().changeLanguage(language);
-    setUrlLanguage(language);
-  };
 
   return (
     <AppConfigProvider config={config} platform="vite">
@@ -145,9 +102,7 @@ export function ViteAppProviders(props: AppProvidersProps) {
           <HelmetProvider>
             {/* NavigationProvider uses RouterProvider with data router pattern */}
             {/* RootLayout (inside router config) provides QueryProviders, UIProviders, Layout, etc. */}
-            <LanguageNavigationProvider navigate={navigateToLanguage}>
-              <NavigationProvider router={router} />
-            </LanguageNavigationProvider>
+            <NavigationProvider router={router} />
           </HelmetProvider>
         </Suspense>
       </ViteStoresInitializer>

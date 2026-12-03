@@ -13,6 +13,8 @@
 import { cn } from '@donotdev/components';
 import { useTranslation, useAppConfig } from '@donotdev/core';
 
+import { FOOTER_COPYRIGHT_STYLE } from './footerShared';
+
 export interface FooterCopyrightProps {
   /** App name (auto-reads from config if not provided) */
   appName?: string;
@@ -48,14 +50,7 @@ export const FooterCopyright: React.ComponentType<FooterCopyrightProps> = ({
   if (app?.footer === null) return null;
 
   return (
-    <span
-      className={cn(className)}
-      style={{
-        flexShrink: 0,
-        color: 'var(--muted-foreground)',
-        fontSize: 'var(--font-size-xs)',
-      }}
-    >
+    <span className={cn(className)} style={FOOTER_COPYRIGHT_STYLE}>
       © {year} {resolvedAppName}. {t('footer.legal.allRightsReserved')}
     </span>
   );

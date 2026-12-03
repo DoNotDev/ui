@@ -55,7 +55,11 @@ export function InternalLink({
   const signedIn = useAuthSafe('isAuthenticated');
 
   return (
+    // Anchor attributes first: the localized `href` always wins. A caller typed loosely (a
+    // `LinkComponent` slot handing `href={path}` along with `path`) put the raw, unlocalized
+    // path on every English link of the nav menu (owner 2026-12-03).
     <NextLink
+      {...anchorProps}
       href={localize(absolutePath(path))}
       replace={replace}
       prefetch={!prefetch ? false : signedIn ? true : null}
@@ -63,7 +67,6 @@ export function InternalLink({
         startNavigation(absolutePath(path), routePath);
         closeAll();
       }}
-      {...anchorProps}
     >
       {children}
     </NextLink>

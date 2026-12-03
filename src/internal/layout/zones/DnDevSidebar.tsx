@@ -236,6 +236,8 @@ function DnDevSidebarComponent({
       role="navigation"
       aria-label={t('navigation.site')}
       className="sidebar"
+      // Current page: a bar on the sidebar's end edge, toward the page (owner 2026-12-01)
+      data-nav-marker="end"
       data-dragging={isDragging}
       data-collapsed={isCollapsed}
       data-custom={isCustom || undefined}

@@ -3,48 +3,47 @@
 
 /**
  * @fileoverview Vite language of the URL
- * @description The router runs under the language prefix as its basename
- * (createAppRouter), so route paths never carry it. This reads the language from that
- * basename and localizes app paths for `href`s.
+ * @description Vite is one URL per page: the language lives in the language store
+ * (client-side), never in the URL. The URL is the default language's page (the one the
+ * build prerenders), and app paths are their own `href`s. Same API as the Next hooks,
+ * which carry the language prefix.
  *
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.2.3
  * @author AMBROISE PARK Consulting
  */
 
-import { useHref } from 'react-router-dom';
-
-import {
-  getLanguageRouting,
-  localizePath,
-  splitLanguagePath,
-} from '@donotdev/core';
+import { getLanguageRouting } from '@donotdev/core';
 
 /**
- * Language of the current URL: the router basename's language, else the default.
+ * Language of the current URL: on Vite, always the default language (URLs carry none).
+ * The language the visitor reads is the language store's (`useLanguageSelector`).
  *
  * @returns Language code
  *
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.2.3
  * @author AMBROISE PARK Consulting
  */
 export function useUrlLanguage(): string {
-  return splitLanguagePath(useHref('/'), getLanguageRouting()).language;
+  return getLanguageRouting().defaultLanguage;
 }
 
 /**
- * Localize app paths in the current URL's language, for `href`s built outside `<Link>`.
- * `<Link path>` and `navigate()` already do it.
+ * Localize app paths for `href`s built outside `<Link>`: on Vite, the path unchanged
+ * (one URL per page).
  *
- * @returns `(path) => url`: `/produits` → `/en/produits` on an English page
+ * @returns `(path) => path`
  *
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.2.3
  * @author AMBROISE PARK Consulting
  */
 export function useLocalizedPath(): (path: string) => string {
-  const language = useUrlLanguage();
-  const routing = getLanguageRouting();
-  return (path: string) => localizePath(path, language, routing);
+  return localizeNothing;
+}
+
+/** Vite URLs carry no language: the app path is the URL. */
+function localizeNothing(path: string): string {
+  return path;
 }

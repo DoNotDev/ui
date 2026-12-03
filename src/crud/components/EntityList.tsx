@@ -19,6 +19,9 @@
  * 104, numbers end-aligned with tabular digits, long text on 2 lines; the first `text` field is the
  * row name (min 240 px, flexible, pinned at the inline start). Under 768 px rows stack
  * (CSS only); with `listCardFields`, only those fields (and the name) are shown there.
+ * **Height:** a top-level list (no `parent`) is the page: from 1024px the table takes the
+ * height left under the page header, tabs and toolbar and its rows scroll inside (DataTable
+ * `fillViewport`); below 1024px, and for a nested list, every row shows and the page scrolls.
  *
  * **Routing:** Convention basePath = `/${collection}`. View/Edit = basePath/:id, Create = basePath/new.
  * Override basePath for nested routes; use onClick(id) to open sheet instead of navigating.
@@ -959,6 +962,9 @@ function StandaloneEntityList({
           columns={columns}
           sortable={!isPreview}
           searchable={false}
+          // A top-level list is the page: on desktop it takes the height left under the
+          // header and toolbar (a nested list sits in its parent's page: page scroll)
+          fillViewport={!parent}
           // One toolbar row: [search][Filters] … [Export][Refresh][app actions]
           toolbarStart={
             <>
@@ -1379,6 +1385,7 @@ function RowsEntityList({
             columns={columns}
             sortable
             searchable={false}
+            fillViewport={!parent}
             // One toolbar row. Joined: all lines shown (no search, filters, export);
             // its unsaved edits sit in the toolbar, not a bottom bar that would cover
             // the parent form's own action footer (its Save writes them).

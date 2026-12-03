@@ -27,7 +27,7 @@ export interface IconProps {
    * **SUPPORTS ALL FORMATS:**
    * - ✅ Lucide components: `<Rocket />` (function)
    * - ✅ Emoji strings: `"🚀"`
-   * - ✅ Lucide icon name strings: `"Rocket"` (theme icons render statically; any other name loads as its own chunk, with a same-size placeholder meanwhile and none in server HTML; unknown names show `Palette`)
+   * - ✅ Lucide icon name strings: `"Rocket"` (theme icons and the icons routes declare in PageMeta render statically, server-side, no Suspense; any other name loads as its own chunk, with a same-size placeholder meanwhile and none in server HTML; unknown names show `Palette`)
    * - ✅ Custom ReactNode: Any custom component or element
    *
    * **NOTE:** This is the flexible runtime Icon component. For PageMeta.icon, only lucide-react JSX components are supported (see PageMeta type).

@@ -54,7 +54,7 @@ export interface HeaderNavigationProps {
    */
   display?: (typeof DISPLAY)[keyof typeof DISPLAY];
   /**
-   * Single-item mode: render one route as a standalone Button.
+   * Single-item mode: render one route as a standalone nav link (`data-role="nav-link"`).
    * Resolves label, icon, and active state from the navigation store.
    * Renders null if the path is not found or inaccessible.
    */
@@ -92,13 +92,14 @@ const HeaderNavigation: ComponentType<HeaderNavigationProps> = ({
   const navigationItems = useNavigationItems();
   const singleRoute = useNavigationRoute(path ?? '');
 
-  // Single-item mode — render one route as a Button link.
+  // Single-item mode — one route as a nav link (Button for its icon, badge and display
+  // modes; `nav-link`: the look of every link to a page, current page = a marker).
   if (path) {
     if (!singleRoute) return null;
     const count = badge && badge > 0 ? badge : undefined;
     return (
       <Button
-        variant="ghost"
+        data-role="nav-link"
         display={display}
         badge={count}
         aria-label={count ? `${singleRoute.label} (${count})` : undefined}

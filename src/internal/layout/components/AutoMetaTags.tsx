@@ -9,14 +9,15 @@
  * Features:
  * - Zero-configuration SEO setup
  * - Open Graph and Twitter Card support with image dimensions
- * - hreflang alternate links and og:locale / og:locale:alternate (auto from i18n config)
+ * - hreflang alternate links and og:locale / og:locale:alternate (auto from i18n config;
+ *   hreflang only where every language has its URL: Next with 2+ languages)
  * - Speculation Rules API (prefetch/prerender for Chromium) - opt-in, requires CSP config
  * - BreadcrumbList (home, the page's ancestors `routeAncestors`, the page; named by their
  *   route titles) + WebSite JSON-LD structured data
  * - Internationalization integration
  * - Canonical URL management
  *
- * @version 0.4.0
+ * @version 0.5.0
  * @since 0.0.1
  * @author AMBROISE PARK Consulting
  */
@@ -28,7 +29,7 @@ import {
   breadcrumbNamespaces,
   buildBreadcrumbJsonLd,
   getLanguageRouting,
-  isMultilingual,
+  hasLanguageUrls,
   languageUrl,
   languageUrls,
   matchRoute,
@@ -246,7 +247,10 @@ export const AutoMetaTags: ComponentType = () => {
     () => breadcrumbNamespaces(pathname, routes),
     [pathname, routes]
   );
-  const { t } = useTranslation(['dndev', ...crumbNamespaces]);
+  const { t, language: shownLanguage } = useTranslation([
+    'dndev',
+    ...crumbNamespaces,
+  ]);
   const seoConfig = useSeoConfig();
   const appMeta = useAppConfig('app');
   const siteName = (seoConfig && seoConfig.siteName) || appMeta?.name || '';
@@ -275,8 +279,10 @@ export const AutoMetaTags: ComponentType = () => {
   // a Vite prerendered page the tags the build wrote (prerendered below).
   const pageOwnsIdentity = serverMetadata;
 
-  // One URL per language (default language at the root): canonical, og:url, JSON-LD
-  // and hreflang use the page's URL in each language, in the app's trailing-slash form.
+  // Next with 2+ languages, one URL per language (default language at the root):
+  // canonical, og:url, JSON-LD and hreflang use the page's URL in each language, in the
+  // app's trailing-slash form. Vite: one URL per page, the default language's
+  // (useUrlLanguage), no hreflang.
   const routing = getLanguageRouting();
   const language = useUrlLanguage();
   const trailingSlash = appTrailingSlash();
@@ -284,10 +290,11 @@ export const AutoMetaTags: ComponentType = () => {
     languageUrl(path, language, baseUrl, routing, trailingSlash);
 
   // Vite: the static HTML the build wrote for this URL (static page, blog post, entity
-  // record) embeds the identity tags it holds; rendered as written, so Helmet keeps the
-  // prerendered nodes. Other URLs: the route's identity (PageMeta + i18n).
+  // record) embeds the identity tags it holds, in the URL's (default) language; rendered
+  // as written while the page shows that language, so Helmet keeps the prerendered nodes.
+  // Other URLs, or the visitor's other language: the route's identity (PageMeta + i18n).
   const prerendered =
-    notFoundDocument || serverMetadata
+    notFoundDocument || serverMetadata || shownLanguage !== language
       ? null
       : prerenderedHead(pageUrl(pathname));
 
@@ -353,9 +360,9 @@ export const AutoMetaTags: ComponentType = () => {
   const websiteSchemaEnabled = seoConfig.websiteSchema !== false;
   const organizationSchemaEnabled = seoConfig.organizationSchema !== false;
 
-  // hreflang: only emit when 2+ languages configured
+  // hreflang: only where every language has its URL (Next, 2+ languages)
   const shouldEmitHreflang =
-    hreflangEnabled && !notFoundDocument && isMultilingual(routing.languages);
+    hreflangEnabled && !notFoundDocument && hasLanguageUrls(routing.languages);
 
   // Page identity: the page's server metadata owns it on Next serverMetadataPaths routes,
   // the prerendered tags on a Vite prerendered page, else the route's (PageMeta + i18n).

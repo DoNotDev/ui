@@ -35,7 +35,11 @@ import {
   RequestLanguageProvider,
 } from '@donotdev/core';
 import { useConsent } from '@donotdev/core';
-import type { AppProvidersProps, LanguageNavigate } from '@donotdev/core';
+import type {
+  AppProvidersProps,
+  LanguageNavigate,
+  LayoutFrame,
+} from '@donotdev/core';
 // Platform-specific hooks via conditional exports
 import { useUrlLanguage } from '@donotdev/ui/routing/hooks';
 
@@ -143,7 +147,7 @@ function useFollowLanguage(language: string): void {
  * 3. NextJsStoresInitializer (store setup, SSR-safe)
  * 4. QueryProviders (React Query)
  * 5. UIProviders (design system)
- * 6. Layout + Content
+ * 6. Layout + Content (`frame`: the app's server-rendered header / footer)
  *
  * @version 0.1.0
  * @since 0.0.1
@@ -168,6 +172,12 @@ export interface NextJsAppProvidersProps extends AppProvidersProps {
   serverCookies?: string;
   /** The request's `Accept-Language` header, passed by the app's root layout. */
   acceptLanguage?: string | null;
+  /**
+   * The app's server frame (`src/app/AppFrame.tsx`), passed by the generated layouts
+   * through ClientLayout: header / footer content rendered on the server, placed by
+   * DnDevLayout in its zones. Only its islands hydrate.
+   */
+  frame?: LayoutFrame;
 }
 
 /**
@@ -195,6 +205,7 @@ export function NextJsAppProviders(props: NextJsAppProvidersProps) {
     serverCookies,
     acceptLanguage,
     customStores,
+    frame,
   } = props;
   // Same URL and header values on the server and in the hydration pass → same language
   // and signed-in state on both, so the first paint is final (no keys, no auth swap).
@@ -254,7 +265,9 @@ export function NextJsAppProviders(props: NextJsAppProvidersProps) {
                     <AutoMetaTags />
 
                     {/* Layout - uses config hooks internally */}
-                    <DnDevLayout layout={layout}>{children}</DnDevLayout>
+                    <DnDevLayout layout={layout} frame={frame}>
+                      {children}
+                    </DnDevLayout>
 
                     {/* Cookie consent */}
                     <ConsentBanner />

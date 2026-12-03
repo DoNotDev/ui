@@ -6,9 +6,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@donotdev/components', () => ({ Spinner: () => null }));
 vi.mock('@donotdev/core', () => ({
-  applyFirstVisitLanguage: () => undefined,
-  getLanguageRouting: () => ({ languages: ['en'], defaultLanguage: 'en' }),
-  splitLanguagePath: (path: string) => ({ language: null, path }),
   useLayout: () => () => undefined,
 }));
 vi.mock('../RootLayout', () => ({ RootLayout: () => null }));

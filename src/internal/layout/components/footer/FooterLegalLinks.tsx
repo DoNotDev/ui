@@ -15,6 +15,7 @@ import { useTranslation, maybeTranslate, useAppConfig } from '@donotdev/core';
 import type { AppMetadata } from '@donotdev/core';
 
 import { FooterBranding } from './FooterBranding';
+import { FOOTER_LINKS_STYLE } from './footerShared';
 import { getLegalLinks, type FooterLegalLink } from './useLegalLinks';
 import { useCookieNoticeRequired } from '../../../../components/cookie-consent/useCookieNoticeRequired';
 import { Link } from '../../../../routing/Link';
@@ -35,9 +36,6 @@ export interface FooterLegalLinksProps {
   /** Alignment of links */
   align?: 'start' | 'center' | 'end' | 'stretch';
 }
-
-/** Footer text size, inherited by the links (the `link` variant takes its text's size). */
-const LINKS_STYLE = { fontSize: 'var(--font-size-xs)' } as const;
 
 /**
  * FooterLegalLinks - Legal links component
@@ -79,7 +77,7 @@ export const FooterLegalLinks: React.ComponentType<FooterLegalLinksProps> = ({
       gap={gap}
       align={align}
       width="fit"
-      style={LINKS_STYLE}
+      style={FOOTER_LINKS_STYLE}
     >
       {links.map((link: FooterLegalLink) => (
         <Button

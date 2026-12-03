@@ -13,7 +13,7 @@
 import { Link as LinkIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 
-import { navigationMenuTriggerStylePrimitive } from '@donotdev/components';
+import { cn, navigationMenuTriggerStylePrimitive } from '@donotdev/components';
 import type { NavigationRoute } from '@donotdev/core';
 
 import { Link } from './Link';
@@ -35,7 +35,8 @@ export type NavigationItemProps = (
 };
 
 /**
- * Universal NavigationItem component — nav-trigger style link with icon + label.
+ * Universal NavigationItem component — a nav link (`data-role="nav-link"`, the look of
+ * every link to a page; the current page carries a marker) with icon + label.
  *
  * Used internally in menus, sidebars, and dropdowns.
  * Pass `path` to auto-resolve label, icon, and active state from the navigation store.
@@ -66,15 +67,21 @@ export const NavigationItemComponent: ComponentType<NavigationItemProps> = ({
 
   const hasIcon = showIcons && !!route.icon;
   const hasLabel = !!route.label;
+  // Current page: the registered route's state (a passed-in route resolves by its path)
+  const isActive = allItems.some(
+    (item) => item.path === route.path && item.isActive
+  );
 
   return (
     <Link
       path={route.path}
-      className={navigationMenuTriggerStylePrimitive()}
+      className={cn('dndev-interactive', navigationMenuTriggerStylePrimitive())}
+      data-role="nav-link"
+      {...(isActive && { 'aria-current': 'page' as const, 'data-active': 'true' })}
       {...(hasIcon && !hasLabel && { 'data-display': 'compact' })}
     >
       {showIcons && <Icon icon={route.icon} fallback={LinkIcon} />}
-      <span>{route.label}</span>
+      <span className="dndev-interactive-label">{route.label}</span>
     </Link>
   );
 };

@@ -11,6 +11,8 @@
 
 **Same code, both platforms. No conditional logic needed.**
 
+**Which platform.** Vite is for admin apps without SEO and that need fast in-browser compute; Next is for apps that need SEO, mostly consumer apps (owner rule, 02/12/2026). Languages follow from it: Next has one URL per language, Vite one URL per page with the language in the language store (see Languages: One URL Each).
+
 ---
 
 ## Why This Matters: Crawlers & Initial HTML
@@ -23,7 +25,7 @@
 
 | Platform | Static Pages | Dynamic Pages |
 |----------|--------------|---------------|
-| **Vite** | Prerendered at build, one page per language - meta in HTML | Entity pages: one static HTML per public record at build, identity from the record (same as Next). Other dynamic pages: AutoMetaTags (the route's PageMeta + i18n, same for every URL) |
+| **Vite** | Prerendered at build, one page per URL, in the default language - meta in HTML | Entity pages: one static HTML per public record at build, identity from the record (same as Next). Other dynamic pages: AutoMetaTags (the route's PageMeta + i18n, same for every URL) |
 | **Next.js** | AutoMetaTags, in the server HTML | Entity pages: generated server metadata from the record (no app code). Other dynamic pages: the page module's own `generateMetadata`, else AutoMetaTags |
 
 **Verify:** View Page Source (not DevTools). Meta tags should be visible without JS.
@@ -32,16 +34,22 @@
 
 ## Languages: One URL Each
 
-With 2+ languages every page has one URL per language (default language at the root, others
-under `/<lang>`, see core `I18N.md`). Automatic:
+**Next**, 2+ languages: every page has one URL per language (default language at the root,
+others under `/<lang>`, see core `I18N.md`). Automatic:
 
 - **Canonical / `og:url` / JSON-LD `url`:** the page in its own language (`/en/x` on the English page), entity pages included (AutoMetaTags emits canonical / `og:url` on every route).
 - **`hreflang`:** one `<link rel="alternate">` per language plus `x-default` (the root URL).
-- **`og:locale` / `og:locale:alternate`:** `og:locale` is the page's language as an Open Graph locale (`ll_TT`, `ogLocale` from `@donotdev/core`: the tag's own region, `fr-BE` → `fr_BE`, else its likely region, `fr` → `fr_FR`, `en` → `en_US`; a language without a two-letter region, `eo`, `es-419`, gets none), on every page with one language too. With hreflang (2+ languages, `seo.hreflang` not `false`), one `og:locale:alternate` per other language. Both come from `siteHeadTags` (AutoMetaTags on Next and Vite, the Vite prerender); none on the 404 document.
-- **Sitemap (Next `src/app/sitemap.xml/route.next.ts`, Vite `dist/sitemap.xml`):** every language's URL of each page, each entry with `alternates.languages`.
-- **Prerendered pages (Vite):** one file per language URL (`dist/about.html`, `dist/en/about.html`), each with its hreflang alternates.
+- **`og:locale` / `og:locale:alternate`:** `og:locale` is the page's language as an Open Graph locale (`ll_TT`, `ogLocale` from `@donotdev/core`: the tag's own region, `fr-BE` → `fr_BE`, else its likely region, `fr` → `fr_FR`, `en` → `en_US`; a language without a two-letter region, `eo`, `es-419`, gets none), on every page with one language too. With hreflang (2+ languages, `seo.hreflang` not `false`), one `og:locale:alternate` per other language. Both come from `siteHeadTags` (AutoMetaTags, the Vite prerender); none on the 404 document.
+- **Sitemap (`src/app/sitemap.xml/route.next.ts`):** every language's URL of each page, each entry with `alternates.languages`.
 
 One language: unprefixed URLs, no `hreflang`, no `og:locale:alternate`.
+
+**Vite**: one URL per page, whatever the number of languages (see Which platform, above). The visitor's language lives in the language store (client-side) and never in the URL, so:
+
+- **Canonical / `og:url` / JSON-LD `url`, `og:locale`:** the page's one URL, in the default language (the language the build prerenders). No `hreflang`, no `og:locale:alternate` (`seo.hreflang` has no effect).
+- **Sitemap and llms.txt (`dist/sitemap.xml`, `dist/llms.txt`):** one URL per page, no `alternates`.
+- **Prerendered pages:** one file per URL, in the default language (`dist/about.html`). A visitor reading another language gets the route's identity in that language (AutoMetaTags), not the prerendered tags.
+- **Language switch:** same URL, same page, re-rendered in the new language (no navigation).
 
 **Trailing slash (Next):** with `trailingSlash: true` in `defineNextConfig` (passed through to Next, which then redirects `/about` to `/about/`), every public URL the framework emits ends with `/`, language homes included (`/fr/`, `/about/`): canonical, `og:url`, `hreflang`, JSON-LD (`url`, breadcrumb items, entity page Product `url`, search `urlTemplate`), sitemap and llms.txt. File URLs (`/rss.xml`, images) keep their form. The build writes the setting into the route manifest (`routes.manifest.trailingSlash`) and the generated sitemap / llms.txt routes; `formatTrailingSlash` (`@donotdev/core`) is the one place that applies it. Unset or `false`: URLs unchanged.
 
@@ -72,22 +80,22 @@ export default defineViteConfig({
 **What happens** (after the bundle, no browser):
 
 1. `dist/_shell.html`: the SPA shell as Vite built it. The hosting rewrite serves it for every URL without a file (an unprerendered dynamic URL, a record published after the build); `dist/index.html` becomes the prerendered home page, so its tags never land on other URLs.
-2. One page per public static route and blog post **and per language** (default language at the root, others under `/<lang>`): `dist/about.html`, `dist/en/about.html`, `dist/index.html`, `dist/en.html`. Its head is the identity AutoMetaTags computes for that URL (`routeSeo` / `routeHeadTags` from `@donotdev/core`, the same functions: PageMeta + i18n in the page language, absolute `og:image` / `twitter:image`) plus canonical, `og:url`, `og:site_name`, `og:locale` (+ `og:locale:alternate`) and hreflang (`siteHeadTags`, see Languages; `seo.hreflang: false` respected).
-3. One page per public record of each entity route and language (see Entity pages (Vite)).
+2. One page per public static route and blog post, in the default language (one URL per page, see Languages): `dist/about.html`, `dist/index.html`. Its head is the identity AutoMetaTags computes for that URL (`routeSeo` / `routeHeadTags` from `@donotdev/core`, the same functions: PageMeta + i18n in the default language, absolute `og:image` / `twitter:image`) plus canonical, `og:url`, `og:site_name` and `og:locale` (`siteHeadTags`). No hreflang.
+3. One page per public record of each entity route (see Entity pages (Vite)).
 4. `dist/sitemap.xml` and `dist/llms.txt` of the same URL set (see Sitemap & llms.txt).
 
 **Output layout: `<path>.html`.** A page URL has no trailing slash on Vite; `/produits/serum` is `dist/produits/serum.html`. The hosting serves it at the slash-less URL with no redirect (`cleanUrls`, see Hosting).
 
-**In the browser:** each page embeds its identity tags (`<script type="application/json" id="dndev-prerendered-head">`, data: any CSP allows it). On that URL AutoMetaTags renders exactly them, and react-helmet-async keeps the prerendered nodes (they carry its `data-rh` marker): no flip, no duplicate. After a client navigation it replaces them like its own tags.
+**In the browser:** each page embeds its identity tags (`<script type="application/json" id="dndev-prerendered-head">`, data: any CSP allows it). On that URL, while the page shows the default language, AutoMetaTags renders exactly them, and react-helmet-async keeps the prerendered nodes (they carry its `data-rh` marker): no flip, no duplicate. After a client navigation it replaces them like its own tags.
 
 **Dynamic routes** without an entity (e.g., `/search/:q`): AutoMetaTags gives them the route's identity (PageMeta + i18n: one title and description for every URL), on the shell.
 
 ### Entity pages (Vite): one static HTML per record
 
-With `prerender: 'auto'` (the default), the build writes one page per public record of each entity route (Next's rule: single `:param`, indexable, page declaring `entity` in PageMeta) and per language: `dist/produits/serum.html`, `dist/en/produits/serum.html`. No app code.
+With `prerender: 'auto'` (the default), the build writes one page per public record of each entity route (Next's rule: single `:param`, indexable, page declaring `entity` in PageMeta), in the default language: `dist/produits/serum.html`. No app code.
 
 - **Records:** the Next build's (`listPublicPages`: `status` not in `HIDDEN_STATUSES`, at most 1000 per route), read once at build as a signed-out visitor with the app's public reader: `@donotdev/supabase` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLIC_KEY`, RLS decides) or `@donotdev/firebase` (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, Security Rules decide). The same read fills sitemap.xml and llms.txt, so an app with entity routes reads its records at every build (also with `prerenderRecords: false`, for the sitemap). The build fails on a missing env, a failed read, another provider, no `entities` package, no site name, or (record pages) a `VITE_APP_URL` that ends with `/` (the browser builds the same URLs from it). A deploy build also fails on an unset or local `VITE_APP_URL`; a local build takes a local one and, without one, writes no record page (see Sitemap & llms.txt, URLs).
-- **Head:** the Next entity page identity (`entityRecordSeo`, shared: title `<record title> | <site name>`, description, Open Graph, Twitter card, og:type from `seo.type`, Product JSON-LD for `product`, BreadcrumbList ending with the record title, text in the page language) plus the site tags and hreflang.
+- **Head:** the Next entity page identity (`entityRecordSeo`, shared: title `<record title> | <site name>`, description, Open Graph, Twitter card, og:type from `seo.type`, Product JSON-LD for `product`, BreadcrumbList ending with the record title, text in the default language) plus the site tags.
 - **SPA shell instead** (the route's PageMeta + i18n identity): a record published after the build (until the next build), a value a static route already serves (the static page wins, as on Next), a value no file name can hold (`a/b`, `..`; listed in the build log).
 - **Opt out:** `appConfig.prerenderRecords: false`. An explicit `prerender: ['/a', '/b']` list prerenders those routes only (globs `'/blog/*'` match page paths, never a `:param` template). A page module's `generateMetadata` is Next only: the Vite record page keeps the entity identity.
 
@@ -321,7 +329,7 @@ defineEntity({
 
 Google's rule: robots.txt does not keep a page out of the index (a blocked URL linked elsewhere can still be indexed, without a description), and a `noindex` on a page robots.txt blocks is never read. So:
 
-- **robots.txt** (generated, Vite and Next) disallows non-page paths only: `Disallow: /api`, and on Vite `Disallow: /_shell` (the SPA shell's own URL, `/_shell` and `/_shell.html`; the pages the hosting rewrites to it keep their URL and stay crawlable, so the shell carries no robots tag). Every page is crawlable, auth-only pages included. AI crawler groups (`appConfig.seo.aiCrawlers`) are separate.
+- **robots.txt** (generated, Vite and Next) disallows non-page paths only: `Disallow: /api`, and on Vite `Disallow: /_shell` (the SPA shell's own URL, `/_shell` and `/_shell.html`; the pages the hosting rewrites to it keep their URL and stay crawlable, so the shell carries no robots tag). Every page is crawlable, auth-only pages included. AI crawler groups (`appConfig.seo.aiCrawlers`) are separate. `appConfig.seo.robotsTxtLines` (array of single-line strings) is appended as written at the end: ownership keys a search engine reads from robots.txt, e.g. Daum's `#DaumWebMasterTool:<key>:<id>` (webmaster.daum.net); a line break inside an entry fails the build.
 - **Auth-only pages** (PageMeta `auth`): `<meta name="robots" content="noindex">` by default, from AutoMetaTags: in the server HTML on Next, in the browser on Vite (the Vite prerender skips auth pages). Out of the sitemap and llms.txt.
 - **Opt back in:** `seo: { noindex: false }` (the page stays out of the sitemap). `seo: { noindex: true }` on any page: `noindex, nofollow`, out of the sitemap and llms.txt.
 - **Next routes with server metadata** (entity pages, a page's own `generateMetadata`, blog posts): that metadata owns `robots`. `getMetadataForPath` (`@donotdev/core/next`) applies the same rule (`{ index: false }` on auth-only pages).
@@ -341,7 +349,27 @@ Both list the same pages, generated from `src/pages` - no app code:
 - **Reader (Next):** records are read on the server as a signed-out visitor, from the app's public env, never a privileged key: `@donotdev/supabase` (`SupabasePublicReader` from `@donotdev/supabase/server`, RLS decides) or `@donotdev/firebase` (`FirestorePublicReader` from `@donotdev/firebase/public`, Firestore Security Rules decide; they must allow the whole `status not-in` query). Any other provider fails the build when a route lists records.
 - **Read schema (Next and Vite):** every record read (sitemap, llms.txt, entity pages, Vite record pages) passes the entity's read schema (`entityReadSchemas`: `createSchemas(entity).get` per collection), so records keep the entity's field names (`availability_date` stays `availability_date`). The public reader filters nothing: it returns everything the database returns to a signed-out visitor (`SupabasePublicReader`: `select=*`; `FirestorePublicReader`: documents as stored, not validated), whatever a field's `visibility` (`status` and `updatedAt` feed availability and `lastmod`). RLS / Security Rules decide what is public; the derivations output only their own fields.
 - **Next:** `src/app/sitemap.xml/route.next.ts` and `src/app/llms.txt/route.next.ts`, revalidated hourly (`appConfig.revalidate`: other lifetime in seconds, or `false` until the next deploy). Entity definitions and their read schemas come from the app's `entities` package, imported only when the app has entity routes; an entity route in an app without one fails the build (`[dndev-routes] <path> lists published "<collection>" records, read with their entity definition's read schema, but the app does not depend on an `entities` package ...`), the sitemap route included. A file the build fails to write (Next: robots.txt, rss.xml, seo-manifest.json, the sitemap.xml / llms.txt routes, llms-full.txt; Vite SEO plugin: robots.txt, rss.xml, seo-manifest.json, llms-full.txt, `_redirects`) fails a deploy build (`[dndev-seo] <files> not written: <cause>`) and is one warning line on a local build, the other files still written (`seoStep` in core `config/utils/SEOGenerator.js`, the URL check's rule); a build error (misconfigured app) fails every build.
-- **Vite:** `dist/sitemap.xml` and `dist/llms.txt` written after the bundle with the Next builders (`buildSitemap`, `buildLlmsTxt`) over the same routes: every language URL with its alternates, records included (one read, shared with the record pages, same reader and env as Entity pages (Vite)). A record published later is listed by the next build.
+- **Vite:** `dist/sitemap.xml` and `dist/llms.txt` written after the bundle with the Next builders (`buildSitemap`, `buildLlmsTxt`) over the same routes: one URL per page (no language alternates), records included (one read, shared with the record pages, same reader and env as Entity pages (Vite)). A record published later is listed by the next build.
+
+---
+
+## Go-Live: Register With Search Engines
+
+The build publishes what crawlers read (robots.txt, sitemap.xml, metadata); it does not tell any search engine the site exists. Once per site, after the first production deploy, prove ownership and submit the sitemap to each engine. Ownership files go in the app's `public/` (served at the site root, committed: check the consumer `.gitignore`, whose `*.txt` rule needs a `!` line for a `.txt` file). Verification codes and PINs are not secrets in the page, but keep any account PIN in `.dndev.secrets`, never in a committed file.
+
+| Engine | Console | Ownership proof | Then |
+|---|---|---|---|
+| Google | search.google.com/search-console | Domain property: DNS `TXT @ google-site-verification=<code>` at the domain's DNS host (covers every subdomain and protocol). URL-prefix property (`https://www.example.com/`): HTML file `public/google<token>.html`, content `google-site-verification: google<token>.html` (the token belongs to the Google account: the same file serves every site that account verifies). Click **Verify** | **Sitemaps**: submit `sitemap.xml` (Domain property: the full URL). "Couldn't fetch" right after submitting is the first status, not an error: check the URL answers 200 |
+| Bing | bing.com/webmasters | None after Google: sign in, **Import from Google Search Console** (imports every verified site with its sitemaps; Bing keeps view-only Search Console access to re-check ownership). Do Google first | Nothing: the sitemaps come with the import |
+| Naver (Korean audience) | searchadvisor.naver.com, **웹마스터 도구** (not the guide search box) | Add the site under **사이트 관리**, then **소유확인 진행**, method **HTML 파일 업로드**: file `public/naver<token>.html`, content `naver-site-verification: naver<token>.html` (one per site). **소유확인** asks a CAPTCHA: by hand | **요청 > 사이트맵 제출**: the full sitemap URL; **요청 > 웹 페이지 수집**: the home page URL |
+| Daum (Korean audience) | webmaster.daum.net (no account: a PIN per site) | Register the site, set the PIN; the tool gives a line `#DaumWebMasterTool:<key>:<id>`: put it in `appConfig.seo.robotsTxtLines` (see Robots), deploy, then verify with the PIN | Submit `sitemap.xml` in the tool |
+| IndexNow (Bing, Naver, Yandex, Seznam, Yep…) | none: one HTTP call | A key file on the site (see below) | First submission: every sitemap URL at once (below) |
+
+**IndexNow first submission.** One POST of every sitemap URL to `https://api.indexnow.org/indexnow`, JSON `{ host, key, keyLocation, urlList }` (`keyLocation`: the full URL of the key file). `200` = key validated; `202` = URLs accepted, key check pending (normal for a new key, later calls answer `200`); `403` = the key file does not answer with the key. Check the key file is live (`curl https://<host>/<file>` returns the key) before submitting.
+
+**IndexNow key file.**
+- **Next + `@donotdev/supabase`** (generated revalidation route): set `DNDEV_INDEXNOW_KEY`; the build writes `public/<key>.txt` and every row change then submits its entity URLs on its own (Supabase guide, Revalidation webhook). Turbo builds need the variable in `turbo.json` `build.env`.
+- **Any other app** (no revalidation route, e.g. a Next site without a database, or Vite): commit the key file yourself, named `public/indexnow-<key>.txt` (content = the key). Not `<key>.txt`: on Next, `removeStaleDiscoveryArtifacts` (core `config/next/discoveryOrchestrator.js`) deletes at build any `public/<key>.txt` holding exactly its own name that the build did not write. Pass its URL as `keyLocation`. Content changes reach IndexNow only by a manual call (e.g. after a deploy that adds pages).
 
 ---
 
@@ -353,6 +381,7 @@ Both list the same pages, generated from `src/pages` - no app code:
 - [ ] Entity pages (Next and Vite): nothing to add; set PageMeta `seo.type` (`product`, `article`) and the entity's `seo` option when the card text is not the right title. Vite: the public reader's env at build (see Entity pages (Vite))
 - [ ] Other dynamic pages (Next): export `generateMetadata` from a server page module
 - [ ] Verify meta tags: View Source or browser DevTools
+- [ ] After the first production deploy: register with Google, Bing, Naver and Daum, submit the sitemap, send the IndexNow first submission (Go-Live: Register With Search Engines)
 
 ---
 

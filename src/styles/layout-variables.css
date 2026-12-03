@@ -34,9 +34,8 @@
   /* Component-specific sizing (derived from layout dimensions) */
   --header-icon-size: calc(var(--header-height) - 2rem);
   --header-logo-max-height: calc(var(--header-height) - 1rem);
-  --sidebar-item-height: var(--touch-target);
-  --sidebar-icon-size: var(--icon-md);
-  --sidebar-edge-padding: 1rem;
+  /* Inline inset of the expanded sidebar's zones from the window edge and the resize handle */
+  --sidebar-edge-padding: var(--gap-sm);
   --sidebar-edge-padding-collapsed: 0.5rem;
   --sidebar-resize-handle-width: 6px;
 
@@ -545,42 +544,62 @@ aside[role='navigation'].sidebar[data-dragging='true']
   grid-row: 2;
   overflow-y: auto;
   min-height: 0;
-  /* `safe` falls back to flex-start on overflow. Without it, centered overflow
-     pushes the top half above scrollTop=0 where it's unreachable. */
-  justify-content: safe center;
+  /* The menu starts at the top, under the sidebar's top zone (owner 2026-12-01: a short or
+     folded menu centred in the column floats) */
+  justify-content: flex-start;
   /* Zero gap between items - they touch vertically */
   gap: var(--gap-none);
+
+  /* Menu text one step below the page's body text */
+  .dndev-interactive {
+    font-size: var(--font-size-sm);
+  }
 
   /* Add horizontal padding to menu items */
   .dndev-interactive[data-role='menu-item'],
   .dndev-interactive[data-role='command-item'],
+  .dndev-interactive[data-role='nav-link'],
   .dndev-interactive[data-role='nav-trigger'] {
     padding-inline-start: var(--gap-sm);
     padding-inline-end: var(--gap-sm);
 
-    /* Remove padding if compact (icon alone) */
+    /* Remove padding if compact (icon alone): one attribute more, it wins without !important */
     &[data-display='compact'] {
-      padding-inline-start: 0 !important;
-      padding-inline-end: 0 !important;
+      padding-inline-start: 0;
+      padding-inline-end: 0;
     }
   }
 
-  /* Ensure 48px height always - override padding-block to maintain exact height */
+  /* Menu rows: one exact height, the touch target (it follows the density) - no vertical
+     padding */
   .dndev-interactive[data-role='menu-item'],
+  .dndev-interactive[data-role='nav-link'],
   .dndev-interactive[data-role='nav-trigger'] {
     height: var(--touch-target);
     min-height: var(--touch-target);
     padding-block: 0;
-    /* No vertical padding - buttons fill exact 48px */
   }
 
   /* Other interactive elements (not menu items) - consistent padding */
   .dndev-interactive:not([data-role='menu-item']):not(
       [data-role='command-item']
-    ):not([data-role='nav-trigger']) {
+    ):not([data-role='nav-link']):not([data-role='nav-trigger']) {
     padding-inline-start: var(--gap-sm);
     padding-inline-end: var(--gap-sm);
   }
+}
+
+/* Expanded sidebar: its zones inset from the window edge and the resize handle. Collapsed
+   (icons only, 48px wide): no inset. */
+aside[role='navigation'].sidebar:not([data-collapsed='true'])
+  :is(.sidebar-top, .sidebar-content, .sidebar-bottom) {
+  padding-inline: var(--sidebar-edge-padding);
+}
+
+/* Plain text in the sidebar menu (group labels, notes) starts where the menu rows' icons do:
+   the rows' own inline padding */
+.sidebar-content .dndev-text:not(.dndev-interactive .dndev-text) {
+  padding-inline: var(--gap-sm);
 }
 
 .sidebar-bottom {
@@ -685,7 +704,7 @@ aside[role='navigation'].sidebar {
 
     /* When collapsed, ensure compact buttons have no padding */
     &[data-display='compact'] {
-      padding-inline: 0 !important;
+      padding-inline: 0;
       width: var(--touch-target);
       justify-content: center;
     }
@@ -1289,9 +1308,15 @@ main[role='main'] > footer[role='contentinfo'] {
     padding-top: var(--gap-lg);
   }
 
-  /* First Section child gets gap-md spacing from top */
+  /* First Section of the page: its content starts one --gap-md under the header (24px at
+     standard density, as Shopify Polaris / GitHub Primer page tops; owner 2026-12-03, G2).
+     It was a --gap-md margin plus the Section's --gap-lg top padding (82px). */
   > .dndev-section-full-width:first-child {
-    margin-top: var(--gap-md);
+    margin-top: 0;
+
+    > .dndev-section-content {
+      padding-top: var(--gap-md);
+    }
   }
 
   min-height: 0;

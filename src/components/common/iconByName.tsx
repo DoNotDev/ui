@@ -8,7 +8,10 @@
  * 1. Theme icons (`--theme-icon` in the app's CSS) come from the build-time registry
  *    `_DNDEV_CONFIG_.themes.icons` (named imports in the generated theme module): static,
  *    server-rendered.
- * 2. Any other name is loaded per icon (`DynamicIcon`, one async chunk per icon), with a
+ * 2. Route icons (`PageMeta.icon: <Home />`) come from the build-time registry
+ *    `_DNDEV_CONFIG_.routes.icons` (named imports in the generated route module): static,
+ *    server-rendered, no Suspense and no placeholder.
+ * 3. Any other name (known only at runtime) is loaded per icon (`DynamicIcon`, one async chunk per icon), with a
  *    same-size placeholder until it arrives.
  * Internal to @donotdev/ui (not re-exported).
  *
@@ -74,7 +77,7 @@ function lazyIcon(
  *
  * @param name - Lucide export name
  * @param fallback - Icon shown when lucide has no icon of that name
- * @returns The registered theme icon, else a lazily loaded icon
+ * @returns The registered theme or route icon, else a lazily loaded icon
  *
  * @version 0.1.0
  * @since 0.3.2
@@ -85,7 +88,9 @@ export function iconByName(
   fallback: NamedIconComponent
 ): NamedIconComponent {
   const cleanName = name.replace(/['"]/g, '');
-  const registered = getDndevConfig()?.themes?.icons?.[cleanName];
+  const config = getDndevConfig();
+  const registered =
+    config?.themes?.icons?.[cleanName] ?? config?.routes?.icons?.[cleanName];
   if (registered) return registered;
   return lazyIcon(cleanName, fallback);
 }

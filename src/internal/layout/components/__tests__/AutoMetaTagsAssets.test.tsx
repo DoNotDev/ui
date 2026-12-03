@@ -23,6 +23,8 @@ vi.mock('@donotdev/core', async () => {
   const config = await import('../../../../../../core/utils/src/client/configUtils');
   return {
     ...languagePath,
+    // Next: one URL per language with 2+ languages
+    hasLanguageUrls: languagePath.isMultilingual,
     ...headTags,
     ...routeMatch,
     isClient: platform.isClient,

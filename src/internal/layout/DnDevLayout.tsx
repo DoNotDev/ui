@@ -28,6 +28,7 @@ import type {
   Density,
   PresetConfig,
   LayoutConfig,
+  LayoutFrame,
 } from '@donotdev/core';
 import { isClient, isNextJs, isDev, useBreakpoint } from '@donotdev/core';
 import { useLayout } from '@donotdev/core';
@@ -74,8 +75,30 @@ const LAYOUT_DENSITY_DEFAULTS: Record<LayoutPreset, Density> = {
 
 interface DnDevLayoutComponentProps {
   layout?: LayoutConfig;
+  /**
+   * Server frame (Next): header / footer content rendered by server components, placed
+   * in the zones in custom mode. A zone set here and in `layout` throws.
+   */
+  frame?: LayoutFrame;
   children?: ReactNode;
   className?: string;
+}
+
+/**
+ * Throws when a zone is set both as server frame and as `layout` slot: one source per zone.
+ *
+ * @param frame - Server frame
+ * @param layout - Layout config
+ * @throws When `frame.header` and `layout.header`, or `frame.footer` and `layout.footer`, are both set
+ */
+function assertOneZoneSource(frame?: LayoutFrame, layout?: LayoutConfig) {
+  for (const zone of ['header', 'footer'] as const) {
+    if (frame?.[zone] !== undefined && layout?.[zone] !== undefined) {
+      throw new Error(
+        `[DnDevLayout] The ${zone} is set twice: as server frame (src/app/AppFrame.tsx, frame.${zone}) and as layout.${zone}. Keep one: the server frame for a Next app.`
+      );
+    }
+  }
 }
 
 /**
@@ -89,6 +112,11 @@ interface DnDevLayoutComponentProps {
  * The store is initialized from appConfig.preset and can be changed at runtime
  * via useLayout('setLayoutPreset').
  *
+ * `frame` (Next, from the generated layouts through ClientLayout and
+ * NextJsAppProviders): the app's header / footer rendered on the server. Each one
+ * takes its zone in custom mode, before `layout` and the preset, so its content
+ * never hydrates; its islands do.
+ *
  * @version 0.1.0
  * @since 0.0.1
  * @author AMBROISE PARK Consulting
@@ -96,8 +124,11 @@ interface DnDevLayoutComponentProps {
 export const DnDevLayout = ({
   children,
   layout,
+  frame,
   className,
 }: DnDevLayoutComponentProps) => {
+  assertOneZoneSource(frame, layout);
+
   // Store is single source of truth for preset
   const preset = useLayout('layoutPreset');
   const routePresetOverride = useLayout('routePresetOverride');
@@ -159,7 +190,12 @@ export const DnDevLayout = ({
     footerMode === 'scroll' || (isMobile && footerMode !== 'fixed');
 
   // Resolve header with consumer overrides
+  const frameHeader = frame?.header;
   const resolvedHeader = useMemo(() => {
+    // Server frame (Next): content rendered on the server, the zone wraps it (custom mode)
+    if (frameHeader !== undefined) {
+      return <DnDevHeader>{frameHeader}</DnDevHeader>;
+    }
     // Function = custom mode: consumer owns zone visuals, DnDevHeader wraps with structural behavior
     if (typeof layout?.header === 'function') {
       return (
@@ -243,7 +279,7 @@ export const DnDevLayout = ({
         end={effectiveEndSlot()}
       />
     );
-  }, [layout?.header, layout?.mobile?.header, config, isMobile]);
+  }, [frameHeader, layout?.header, layout?.mobile?.header, config, isMobile]);
 
   // Resolve sidebar with consumer overrides
   const resolvedSidebar = useMemo(() => {
@@ -305,7 +341,12 @@ export const DnDevLayout = ({
   }, [layout?.sidebar, config.sidebar]);
 
   // Resolve footer with consumer overrides
+  const frameFooter = frame?.footer;
   const resolvedFooter = useMemo(() => {
+    // Server frame (Next): content rendered on the server, the zone wraps it (custom mode)
+    if (frameFooter !== undefined) {
+      return <DnDevFooter>{frameFooter}</DnDevFooter>;
+    }
     // Function = custom mode: consumer owns zone visuals, DnDevFooter wraps with structural behavior
     if (layout?.footer) {
       return (
@@ -321,7 +362,7 @@ export const DnDevLayout = ({
       return <DnDevFooter>{config.footer()}</DnDevFooter>;
     }
     return <DnDevFooter app={app} />;
-  }, [layout?.footer, config.footer, app]);
+  }, [frameFooter, layout?.footer, config.footer, app]);
 
   // The footer row at the bottom of the screen (not inside main) publishes its height, so a
   // bottom Floating control sits above it (`--footer-row-height`, like `--action-bar-height`)

@@ -38,6 +38,22 @@ describe('HeaderPriorityMenu server markup', () => {
     expect(row!.getAttribute('data-width')).toBe('fit');
   });
 
+  // Owner 2026-12-02: the last control hangs past the menu box (HeaderMenu.css) and was cut off
+  // when a row Stack around the menu hid its overflow.
+  it('never clips its own box: only the items row clips', () => {
+    const bar = host.querySelector<HTMLElement>('.dndev-header-priority');
+    expect(bar).not.toBeNull();
+    expect(bar!.style.overflow).toBe('visible');
+  });
+
+  // Owner 2026-12-03: on a phone the server row has no room for the items; a shrinking burger
+  // box squeezed its button past the screen edge until the browser measured.
+  it('never shrinks pinned or the burger: only the items row gives way', () => {
+    const bar = row!.parentElement!;
+    expect((bar.children[2] as HTMLElement).style.flex).toBe('0 0 auto');
+    expect((bar.children[4] as HTMLElement).style.flex).toBe('0 0 auto');
+  });
+
   it('puts pinned before the row and the burger after it', () => {
     const bar = row!.parentElement!;
     const order = Array.from(bar.children).map((c) => c.textContent);

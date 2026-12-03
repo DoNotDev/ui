@@ -235,6 +235,47 @@ layout={{
 
 ---
 
+## Next: Custom Header / Footer on the Server (`AppFrame`)
+
+**On Next, a custom header or footer goes in `src/app/AppFrame.tsx`, not in `layout.header` / `layout.footer`.** A `layout` function renders in the client layout: its code ships and hydrates. The frame renders on the server and never hydrates; only its `'use client'` parts (islands) do.
+
+```tsx
+// src/app/AppFrame.tsx: server components, NO 'use client' (the build refuses it)
+import type { LayoutFrame } from '@donotdev/core';
+import { AppFooter } from '../components/AppFooter';
+import { AppHeader } from '../components/AppHeader';
+
+export const frame: LayoutFrame = { header: <AppHeader />, footer: <AppFooter /> };
+```
+
+```tsx
+// components/AppFooter.tsx: a server component
+import { Stack } from '@donotdev/components/rsc';
+import { useTranslation } from '@donotdev/core/rsc';
+import { FooterCopyright, FooterLegalLinks } from '@donotdev/ui/rsc';
+import { appConfig } from '../config/app';
+
+export function AppFooter() {
+  const { t } = useTranslation('app'); // server translation, in the page's language
+  return (
+    <Stack direction="row" wrap="wrap" justify="between">
+      <FooterCopyright app={appConfig.app} />
+      <FooterLegalLinks app={appConfig.app} direction="row" wrap="wrap" />
+    </Stack>
+  );
+}
+```
+
+- **Server files import the `/rsc` entries**: `@donotdev/components/rsc`, `@donotdev/ui/rsc`, `@donotdev/core/rsc`. The package roots are client barrels: from a server file, everything they export is an island.
+- **Interactive parts are islands**: state, hooks, handlers, auth, cart, menus go in their own `'use client'` file, rendered by the server component (e.g. the shop's `ShopHeaderControls`: `HeaderPriorityMenu` with the auth controls). Server components pass islands data and elements, never functions.
+- **No per-user data in the frame**: the cached pages and the signed-in pages render the same frame. Anything that depends on the visitor, or on the path (the frame does not re-render on client navigations), is an island.
+- **Footer pieces on the server**: `FooterCopyright`, `FooterLegalLinks`, `FooterBranding` of `@donotdev/ui/rsc` render the same HTML as the client ones; pass `app={appConfig.app}` (no config context on the server). The `#cookie-settings` link stays an island (cookie-notice decision).
+- **Wiring is generated**: with `AppFrame.tsx`, the generated layouts set the request language and pass `frame` to `ClientLayout`, which forwards it to `NextJsAppProviders` (ClientLayout v2: `frame?: LayoutFrame` prop, `frame={frame}`; see the `@donotdev/cli` app-next template). The build fails on a `'use client'` AppFrame, a missing `frame` export, or a ClientLayout that does not forward it.
+- **One source per zone**: a zone set in `frame` and in `layout` throws. The frame fills the zone in custom mode (`data-custom`), the same HTML a `layout.header` / `layout.footer` function gives.
+- **Vite**: unchanged, `layout` slots as above (no server components).
+
+---
+
 ## Advanced: Footer Mode
 
 **Control footer scroll behavior:**
