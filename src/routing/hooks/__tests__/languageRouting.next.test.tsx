@@ -50,6 +50,7 @@ beforeEach(() => {
   nav.pathname = '/';
   nav.search = '';
   nav.push.mockReset();
+  nav.replace.mockReset();
   nav.prefetch.mockReset();
   routing.value = { languages: ['fr', 'en'], defaultLanguage: 'fr' };
 });
@@ -124,15 +125,24 @@ describe('Next routing with a language prefix', () => {
     nav.pathname = '/en/catalogue';
     const navigate = renderHook(() => useNavigate()).result.current;
     navigate('/produits/serum');
-    expect(nav.push).toHaveBeenCalledWith('/en/produits/serum');
+    expect(nav.push).toHaveBeenCalledWith('/en/produits/serum', { scroll: true });
     renderHook(() => usePrefetch()).result.current('/marques');
     expect(nav.prefetch).toHaveBeenCalledWith('/en/marques');
+  });
+
+  it('preserveScroll is the App Router scroll: false, for push and replace', () => {
+    nav.pathname = '/en/catalogue';
+    const navigate = renderHook(() => useNavigate()).result.current;
+    navigate('/catalogue?page=2', { preserveScroll: true });
+    expect(nav.push).toHaveBeenCalledWith('/en/catalogue?page=2', { scroll: false });
+    navigate('/catalogue?page=3', { preserveScroll: true, replace: true });
+    expect(nav.replace).toHaveBeenCalledWith('/en/catalogue?page=3', { scroll: false });
   });
 
   it('keeps default-language and one-language URLs unprefixed', () => {
     nav.pathname = '/catalogue';
     renderHook(() => useNavigate()).result.current('/produits');
-    expect(nav.push).toHaveBeenCalledWith('/produits');
+    expect(nav.push).toHaveBeenCalledWith('/produits', { scroll: true });
 
     routing.value = { languages: ['fr'], defaultLanguage: 'fr' };
     nav.pathname = '/en/x';

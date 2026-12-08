@@ -14,8 +14,9 @@ import { useTransition } from 'react';
 
 import { useRouter as useNextRouter } from 'next/navigation';
 
-import { isClient, useNavigationStore, useOverlayStore } from '@donotdev/core';
+import { useNavigationStore, useOverlayStore } from '@donotdev/core';
 
+import { scrollToTopIfCurrentUrl } from '../samePageScroll';
 import { BACK_FALLBACK, type Navigate, type NavigateFunction, type NavigateOptions } from './types';
 import { useRoutePath } from './useRoutePath.next';
 import { useLocalizedPath } from './useUrlLanguage.next';
@@ -30,9 +31,11 @@ import { useLocalizedPath } from './useUrlLanguage.next';
  * before. It also carries `navigate` and `pending`, for `const { navigate, pending } =
  * useNavigate()`: the router call runs in a React transition and `pending` stays true
  * until the App Router has rendered the new route. Use it for `loading` on the button
- * that navigates. Overlays still close at the click (`closeAll`).
+ * that navigates. Overlays still close at the click (`closeAll`). Navigating to the page
+ * already shown scrolls it back to the top (`scrollToTopIfCurrentUrl`). `preserveScroll`
+ * keeps the scroll position: Next.js `scroll: false`, no same-page scroll.
  *
- * @version 0.4.0
+ * @version 0.5.0
  * @since 0.0.1
  */
 export function useNavigate(): Navigate {
@@ -56,17 +59,12 @@ export function useNavigate(): Navigate {
     const target = path === 'back' ? (options?.fallback ?? BACK_FALLBACK) : path;
     const to = localize(target);
     startNavigation(target, routePath);
+    if (!options?.preserveScroll) scrollToTopIfCurrentUrl(to);
+    const navigateOptions = { scroll: !options?.preserveScroll };
     startTransition(() => {
-      if (options?.replace) router.replace(to);
-      else router.push(to);
+      if (options?.replace) router.replace(to, navigateOptions);
+      else router.push(to, navigateOptions);
     });
-
-    if (options?.preserveScroll && isClient()) {
-      const scrollY = window.scrollY;
-      requestAnimationFrame(() => {
-        window.scrollTo({ top: scrollY, behavior: 'auto' });
-      });
-    }
   };
 
   return Object.assign(navigate, { navigate, pending });

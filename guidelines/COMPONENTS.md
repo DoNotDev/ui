@@ -24,7 +24,7 @@
 - **HeaderNavigation** - Header navigation menu component. `path`: one route as a single link (label from the page's `<namespace>:title`, icon from its PageMeta, active on the route and its child routes, nothing rendered if the user may not see it); with `badge` (a count, `0` = none) the count shows on the icon and is added to the link's accessible name ("Orders (3)"). Works in a header row or a sidebar: active is an `--accent` underline in the header and its burger panel, the fill elsewhere (sidebar, dropdowns).
 - **DropdownNavigation** - Dropdown navigation menu.
 - **HeaderMenu** - Header controls inline from 1024px up, behind a hamburger below (CSS switch, no hydration swap). Popups inside it (DropdownMenu, Dialog) work from the burger panel.
-- **HeaderPriorityMenu** - Header controls in priority order (Priority+): `pinned` (always in the row, e.g. the cart), then `items` (`{ key, node }[]`) as many as fit, the rest in a burger with `menu` (always in the burger). Without `menu` there is no burger while every item fits (owner 2026-12-01): put controls that should stay in the row when there is room (language, sign-out) last in `items`. Works at every width; the server HTML already shows the items that fit (wrapping clipped row), no jump on hydration. Place it last in the header row.
+- **HeaderPriorityMenu** - Header controls in priority order (Priority+): `pinned` (always in the row, e.g. the cart), then `items` (`{ key, node }[]`) as many as fit, the rest in a burger with `menu` (always in the burger). Without `menu` there is no burger while every item fits (owner 2026-12-01): put controls that should stay in the row when there is room (language, sign-out) last in `items`. Works at every width; the server HTML already shows the items that fit (wrapping clipped row), no jump on hydration. `equalWidth`: every item in the row as wide as the widest, its control filling it (applied once the browser has measured). Place it last in the header row.
 - **SettingsMenu** - Settings menu component.
 - **ThemeToggle** - Theme toggle button component.
 - **CacheSettings** - Cache settings component.
@@ -49,9 +49,7 @@
 ## Common Components
 
 - **FeatureDisabled** - Component shown when features are disabled.
-- **Icon** - Icon component wrapper. `icon`: Lucide component (`{Rocket}`, static), emoji, ReactNode, or Lucide name string (`"Rocket"`): theme icons (`--theme-icon`) render statically from the build-time registry, any other name loads as its own chunk (same-size placeholder meanwhile, none in server HTML; unknown names show `Palette`). Prefer components for server-rendered icons.
-- **ProgressBar** - Progress bar component.
-- **Skeleton** - Skeleton loading component (consumer use, not used internally).
+- **Icon** - Icon component wrapper. `icon`: Lucide component (`{Rocket}`, static), emoji, ReactNode, or Lucide name string (`"Gem"`): only icons a theme (`--theme-icon`) or a route (`PageMeta.icon`) declares resolve, from the build-time registry (server-rendered, nothing loads at runtime); any other name throws, pass the component instead (`icon={Rocket}`).
 - **FeatureCard** - Feature showcase card component.
 - **TechBento** - Tech stack showcase component.
 
@@ -59,7 +57,7 @@
 
 ## Routing Components
 
-- **Link** - Platform-agnostic link component (works in Vite + Next.js). Internal paths render `next/link` on Next.js (route prefetch by default, in full for signed-in visitors; `prefetch={false}` disables it) and a react-router `<a href>` on Vite. See ROUTING.md.
+- **Link** - Platform-agnostic link component (works in Vite + Next.js). Internal paths render `next/link` on Next.js (route prefetch by default, in full for signed-in visitors; `prefetch={false}` disables it) and a react-router `<a href>` on Vite. `preserveScroll` keeps the scroll position. See ROUTING.md.
 - **AuthGuard** - Route guard component for protected routes.
 - **AuthGuardFallback** - Fallback component for auth-guarded routes.
 - **GoTo** - Programmatic navigation component.

@@ -10,7 +10,6 @@
  * @author AMBROISE PARK Consulting
  */
 
-import { Palette } from 'lucide-react';
 import type { LucideProps } from 'lucide-react';
 import { isValidElement } from 'react';
 import type { ComponentType, ReactNode } from 'react';
@@ -27,7 +26,7 @@ export interface IconProps {
    * **SUPPORTS ALL FORMATS:**
    * - ✅ Lucide components: `<Rocket />` (function)
    * - ✅ Emoji strings: `"🚀"`
-   * - ✅ Lucide icon name strings: `"Rocket"` (theme icons and the icons routes declare in PageMeta render statically, server-side, no Suspense; any other name loads as its own chunk, with a same-size placeholder meanwhile and none in server HTML; unknown names show `Palette`)
+   * - ✅ Lucide icon name strings: `"Gem"` (only icons a theme `--theme-icon` or a route `PageMeta.icon` declares: registered at build, server-rendered; any other name throws, pass the component `{Rocket}` instead)
    * - ✅ Custom ReactNode: Any custom component or element
    *
    * **NOTE:** This is the flexible runtime Icon component. For PageMeta.icon, only lucide-react JSX components are supported (see PageMeta type).
@@ -51,7 +50,8 @@ export interface IconProps {
  * ```tsx
  * // Runtime usage - all formats work
  * <Icon icon="🚀" /> // Emoji
- * <Icon icon="Rocket" /> // Lucide name string
+ * <Icon icon="Gem" /> // Lucide name string, only if a theme or route declares it
+ * <Icon icon={Rocket} /> // Lucide component (any icon)
  * <Icon icon={<Rocket />} /> // Lucide component
  * <Icon icon={<CustomIcon />} /> // Custom component
  * ```
@@ -110,7 +110,7 @@ const Icon: ComponentType<IconProps> = ({
       );
     }
 
-    const LucideIcon = iconByName(iconToRender, Palette);
+    const LucideIcon = iconByName(iconToRender);
     return (
       <LucideIcon
         className={cn(sizeClass, className)}

@@ -64,3 +64,15 @@
     display: contents;
   }
 }
+
+/* HeaderPriorityMenu equalWidth (owner 2026-12-06): every item in the row as wide as the widest
+   (--header-item-width, measured), its control filling it, label centred. Unset before the
+   browser has measured: the items keep their own width. */
+.dndev-header-priority > [data-header-items][data-equal-width] > :not([aria-hidden]) {
+  inline-size: var(--header-item-width, auto);
+
+  > * {
+    inline-size: 100%;
+    justify-content: center;
+  }
+}

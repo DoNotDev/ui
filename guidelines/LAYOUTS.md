@@ -65,8 +65,6 @@ export const meta: PageMeta = {
 | `/products` | `admin` | CRUD with sidebar |
 | `/changelog` | `docs` | Documentation layout |
 
-**Reference implementation:** See `packages/cli/templates/app-demo/` for a working example of per-route switching.
-
 ---
 
 ## Custom Presets

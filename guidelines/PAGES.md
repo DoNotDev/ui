@@ -123,8 +123,6 @@ export const meta: PageMeta = {
 
 **Route `auth` needs auth enabled.** With `AppConfig.auth: false` there are no auth routes to redirect to: a route whose `auth` check fails throws a config error in the redirect guard instead of redirecting. Enable `auth` in `AppConfig`, or remove the route's `auth`.
 
-**Reference implementation:** The demo app (`packages/cli/templates/app-demo/`) shows all these patterns working together - landing, admin, docs presets, auth, showcase, CRUD, legal pages.
-
 ---
 
 ## Advanced: Dynamic Routes & Navigation

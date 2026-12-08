@@ -57,4 +57,17 @@ describe('InternalLink (Vite, react-router)', () => {
     expect(link.className).toBe('nav');
     expect(link.getAttribute('aria-label')).toBe('Accueil');
   });
+
+  it('preserveScroll reaches navigate()', () => {
+    render(
+      <InternalLink path="/produits?page=2" preserveScroll>
+        Page 2
+      </InternalLink>
+    );
+    fireEvent.click(screen.getByRole('link'));
+    expect(navigate).toHaveBeenCalledWith('/produits?page=2', {
+      replace: undefined,
+      preserveScroll: true,
+    });
+  });
 });

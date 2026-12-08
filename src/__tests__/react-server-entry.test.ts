@@ -108,7 +108,12 @@ const SERVER_PACKAGES = new Set([
   'class-variance-authority',
   '@donotdev/core',
   '@donotdev/core/rsc',
-  '@donotdev/components/sanitize-dom',
+  '@donotdev/components/parse-html',
+  // renderSafeHtml: pure functions, React elements through the JSX runtime
+  'react/jsx-runtime',
+  'hast-util-sanitize',
+  'hast-util-to-jsx-runtime',
+  'property-information',
 ]);
 
 /** Server functions named like hooks (not React hooks): callable in a server module. */
@@ -732,7 +737,6 @@ async function bundle(contents: string, graph: 'rsc' | 'ssr') {
     conditions: graph === 'rsc' ? ['react-server'] : [],
     jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"production"' },
-    external: ['jsdom', 'dompurify'],
     banner: {
       js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
     },
@@ -742,7 +746,7 @@ async function bundle(contents: string, graph: 'rsc' | 'ssr') {
   return result.outputFiles[0].text;
 }
 
-/** Runs an ES module (code on stdin) in Node; externals resolve from packages/components. */
+/** Runs an ES module (code on stdin) in Node, from packages/components. */
 function run(code: string, conditions: string[], env: Record<string, string>) {
   const result = spawnSync(
     'node',

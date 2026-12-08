@@ -189,7 +189,7 @@ describe('EntityList deletable={false}', () => {
     expect(openEditor(0, 'brandId').tagName).toBe('SELECT');
     // Still selectable: the selection bar opens (bulk edit), without Delete
     fireEvent.click(screen.getAllByRole('checkbox')[0]!);
-    const bar = screen.getByRole('toolbar');
+    const bar = screen.getByRole('group', { name: /select/i });
     expect(within(bar).getByRole('button', { name: 'table.clearSelection' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'bulkEdit.deleteSelected:2' })).toBeNull();
     expect(bulkSpy).not.toHaveBeenCalled();
@@ -486,7 +486,7 @@ describe('EntityList admin header, toolbar and states', () => {
   it('shows the Delete of the checked rows in the bottom selection bar', () => {
     const { container } = render(<EntityList entity={productEntity} basePath="/produits" />);
     fireEvent.click(screen.getAllByRole('checkbox')[0]!);
-    const bar = screen.getByRole('toolbar');
+    const bar = screen.getByRole('group', { name: /select/i });
     expect(bar.closest('.dndev-action-bar')).toBeTruthy();
     expect(container.contains(bar)).toBe(false);
     expect(within(bar).getByRole('button', { name: 'bulkEdit.deleteSelected:2' })).toBeTruthy();

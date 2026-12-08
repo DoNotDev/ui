@@ -18,7 +18,11 @@ import {
   buildPrerenderedPages,
   recordRoutes,
 } from '../../../../../../core/config/vite/buildPages.js';
-import { entityReadSchemas } from '../../../../../../core/config/utils/entityRecordSeo.js';
+import {
+  entityReadRules,
+  entityReadSchemas,
+} from '../../../../../../core/config/utils/entityRecordSeo.js';
+import { READ_CORE } from '../../../../../../core/config/utils/__tests__/readCore';
 import { productEntity } from '@dndev/test-entities';
 
 const BASE = 'https://shop.example';
@@ -108,6 +112,11 @@ async function prerenderedHeadOf(file: string): Promise<string> {
     records: recordRoutes([MAPPING[1]!]),
     routes: MAPPING,
     crud,
+    readRules: entityReadRules(
+      { productEntity },
+      recordRoutes([MAPPING[1]!]).map(({ route }) => route),
+      READ_CORE
+    ),
     readSchemas: entityReadSchemas(
       { productEntity },
       recordRoutes([MAPPING[1]!]).map(({ route }) => route),

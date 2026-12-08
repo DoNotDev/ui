@@ -14,7 +14,11 @@
 export interface NavigateOptions {
   /** Replace current history entry instead of pushing new one */
   replace?: boolean;
-  /** Preserve scroll position (default: false, scrolls to top) */
+  /**
+   * Keep the scroll position instead of scrolling `<main>` to the top, the page already
+   * shown included (filters, tabs, pagination). The router's own option: Next.js
+   * `scroll: false`, React Router `preventScrollReset`. Default `false`.
+   */
   preserveScroll?: boolean;
   /**
    * With `'back'`: the app path to open when the previous history entry is not a page of

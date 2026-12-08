@@ -29,7 +29,8 @@ import { useRoutePath } from './useRoutePath.vite';
  * before. It also carries `navigate` and `pending`, for `const { navigate, pending } =
  * useNavigate()`: the router call runs in a React transition and `pending` stays true
  * while the new route suspends (lazy route chunk). Use it for `loading` on the button
- * that navigates. Overlays still close at the click (`closeAll`).
+ * that navigates. Overlays still close at the click (`closeAll`). `preserveScroll` is
+ * React Router's `preventScrollReset`, honoured by the scroll restoration in `RootLayout`.
  *
  * @version 0.5.0
  * @since 0.0.1
@@ -57,7 +58,10 @@ export function useNavigate(): Navigate {
     startNavigation(to, routePath);
 
     startTransition(() => {
-      void routerNavigate(to, options?.replace ? { replace: true } : undefined);
+      void routerNavigate(to, {
+        replace: options?.replace,
+        preventScrollReset: options?.preserveScroll,
+      });
     });
   };
 

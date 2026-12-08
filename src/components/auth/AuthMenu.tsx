@@ -32,7 +32,7 @@
  *     authMenuItems: [
  *       { path: '/dashboard' }, // icon auto-resolved from route
  *       { path: '/settings', label: 'Settings' }, // override label, icon from route
- *       { path: '/billing', icon: 'CreditCard' } // override icon
+ *       { path: '/billing', icon: CreditCard } // override icon (component from lucide-react)
  *     ]
  *   }
  * };
@@ -44,14 +44,15 @@
  * <AuthMenu
  *   customItems={[
  *     { label: 'Billing', icon: CreditCard, onClick: () => navigate('/billing') },
- *     { path: '/settings', label: 'Settings', icon: 'Settings' }
+ *     { path: '/settings', label: 'Settings', icon: Settings }
  *   ]}
  * />
  * ```
  *
  * **Icons:**
- * Icons can be Lucide icon name strings (e.g., 'Settings', 'CreditCard') or React components.
- * String names are resolved dynamically from lucide-react.
+ * Icons are React components (`icon: CreditCard`, imported from `lucide-react`). Icon name
+ * strings are not accepted: only the icons routes declare (`PageMeta.icon`) resolve by name,
+ * from the build-time registry.
  *
  * **Authentication States:**
  * - Authenticated: Shows UserCheck icon → dropdown with profile header + menu items
@@ -83,7 +84,7 @@ import {
   Text,
   DISPLAY,
 } from '@donotdev/components';
-import type { DropdownMenuItemData } from '@donotdev/components';
+import type { DropdownMenuItemData, IconComponent } from '@donotdev/components';
 import { useTranslation } from '@donotdev/core';
 import { getEnabledAuthPartners, useAuthConfig } from '@donotdev/core';
 import { useBreakpoint } from '@donotdev/core';
@@ -126,7 +127,7 @@ const ConfirmDeleteDialog = lazy<
  * Custom menu item for AuthMenu
  *
  * Allows consumers to add custom menu items with icons and onClick handlers.
- * Icons can be Lucide icon names (string) or React components.
+ * Icons are React components (imported from `lucide-react`).
  *
  * @version 0.1.0
  * @since 0.0.1
@@ -135,8 +136,8 @@ const ConfirmDeleteDialog = lazy<
 export interface AuthMenuCustomItem {
   /** Menu item label */
   label: string;
-  /** Lucide icon name (string) or React component */
-  icon?: string | ComponentType<{ className?: string }>;
+  /** Icon component (imported from `lucide-react`) */
+  icon?: IconComponent;
   /** Click handler (required for custom items without path) */
   onClick?: () => void;
   /** Path for route-based items (creates Link automatically) */
@@ -187,19 +188,20 @@ export interface AuthMenuProps {
  * Resolves Lucide icon component from string name or component reference
  *
  * Supports:
- * - String names (e.g., 'Settings', 'CreditCard') - loaded per icon (own chunk); unknown names show Settings
+ * - String names (route icons from route discovery) - resolved from the build-time registry; unregistered names throw
  * - React component references - returned as-is
- * - Undefined/null - returns Settings as fallback
+ * - Undefined/null - returns Settings (default icon for an item with no icon)
  *
  * @param iconName - Lucide icon name string, React component, or undefined
- * @returns Lucide icon component (or Settings fallback)
+ * @returns Lucide icon component
  */
 const getIcon = (
-  iconName: string | ComponentType<{ className?: string }> | undefined
-): ComponentType<{ className?: string }> => {
+  iconName: string | IconComponent | undefined
+): IconComponent => {
   if (!iconName) return Settings;
-  if (typeof iconName === 'function') return iconName;
-  return iconByName(iconName, Settings);
+  // A component is a function or, for lucide's forwardRef icons, an object
+  if (typeof iconName !== 'string') return iconName;
+  return iconByName(iconName);
 };
 
 export const AuthMenu = ({

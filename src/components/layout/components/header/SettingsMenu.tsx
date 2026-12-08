@@ -11,7 +11,6 @@
  */
 
 import { Settings, Check, Palette } from 'lucide-react';
-import type { ComponentType } from 'react';
 
 import {
   Button,
@@ -20,7 +19,11 @@ import {
   Stack,
   DISPLAY,
 } from '@donotdev/components';
-import type { ButtonVariant, DropdownMenuItemData } from '@donotdev/components';
+import type {
+  ButtonVariant,
+  DropdownMenuItemData,
+  IconComponent,
+} from '@donotdev/components';
 import { useTranslation } from '@donotdev/core';
 import {
   useLanguageSelector,
@@ -58,9 +61,9 @@ function SettingsMenu({
 
   const getIcon = (
     iconName: string | undefined
-  ): ComponentType<{ className?: string }> => {
+  ): IconComponent => {
     if (!iconName) return Palette;
-    return iconByName(iconName, Palette);
+    return iconByName(iconName);
   };
 
   const themeItems: DropdownMenuItemData[] = availableThemes.map(

@@ -36,6 +36,12 @@ export interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   path: string;
   replace?: boolean;
   /**
+   * Keep the scroll position instead of scrolling `<main>` to the top, the page already
+   * shown included. Next.js `<Link scroll={false}>`, React Router `preventScrollReset`.
+   * @default false
+   */
+  preserveScroll?: boolean;
+  /**
    * Next.js: internal links render next/link, prefetched with its default behaviour for
    * guests and in full for signed-in visitors (their pages render per request, which the
    * default skips); `false` disables prefetching. Vite: no effect.
@@ -67,6 +73,7 @@ export interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
 export const Link: ComponentType<LinkProps> = ({
   path,
   replace,
+  preserveScroll,
   prefetch = true,
   children,
   icon,
@@ -177,6 +184,7 @@ export const Link: ComponentType<LinkProps> = ({
     <InternalLink
       path={path}
       replace={replace}
+      preserveScroll={preserveScroll}
       prefetch={prefetch}
       onClick={onClick}
       className={className}

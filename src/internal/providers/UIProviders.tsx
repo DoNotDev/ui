@@ -13,9 +13,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, ReactElement, ComponentProps } from 'react';
 
+import { DirectionProvider } from '@radix-ui/react-direction';
+
 import {
   ComponentLocaleProvider,
   Dialog,
+  isRTLLanguage,
   LinkRendererProvider,
   Toaster,
   TooltipProvider,
@@ -94,20 +97,26 @@ export function UIProviders({ children }: UIProvidersProps): ReactElement {
     timeZone: getAppTimeZone(),
     translate: (key, values) => String(t(key, values)),
   };
+  // Radix roots write their own `dir` (default `ltr`) unless a DirectionProvider says
+  // otherwise: same rule as `<html dir>` (languageSelector), from the same language,
+  // so the server render and the hydration pass agree.
+  const dir = isRTLLanguage(language) ? 'rtl' : 'ltr';
   return (
     <DnDevErrorBoundary level="app" fallback={UIGlobalErrorFallback}>
       <LinkRendererProvider value={RouterLinkRenderer}>
         <ComponentLocaleProvider value={locale}>
-          <TooltipProvider>
-            {/* Module-level constant: crud is installed or not for the app's lifetime. */}
-            {isCrudModuleAvailable ? (
-              <FormNavigationBridge>{children}</FormNavigationBridge>
-            ) : (
-              children
-            )}
-            <Toaster />
-            <ModalDialog />
-          </TooltipProvider>
+          <DirectionProvider dir={dir}>
+            <TooltipProvider>
+              {/* Module-level constant: crud is installed or not for the app's lifetime. */}
+              {isCrudModuleAvailable ? (
+                <FormNavigationBridge>{children}</FormNavigationBridge>
+              ) : (
+                children
+              )}
+              <Toaster />
+              <ModalDialog />
+            </TooltipProvider>
+          </DirectionProvider>
         </ComponentLocaleProvider>
       </LinkRendererProvider>
     </DnDevErrorBoundary>

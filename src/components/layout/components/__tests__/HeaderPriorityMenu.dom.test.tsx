@@ -91,3 +91,31 @@ describe('HeaderPriorityMenu without menu', () => {
     expect(host.querySelector('[data-header-burger]')!.hasAttribute('data-unmeasured')).toBe(false);
   });
 });
+
+// Owner 2026-12-06: the row's items all as wide as the widest. The server cannot measure: the row
+// is marked, and the width variable only comes with the browser's measure.
+describe('HeaderPriorityMenu equalWidth', () => {
+  const markup = (equalWidth?: boolean) => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(
+      <HeaderPriorityMenu
+        equalWidth={equalWidth}
+        items={[
+          { key: 'a', node: <i>item-a</i> },
+          { key: 'b', node: <i>longer-item-b</i> },
+        ]}
+      />
+    );
+    return host.querySelector<HTMLElement>('[data-header-items]')!;
+  };
+
+  it('server HTML: marks the row, no width until the browser has measured', () => {
+    const row = markup(true);
+    expect(row.getAttribute('data-equal-width')).toBe('true');
+    expect(row.style.getPropertyValue('--header-item-width')).toBe('');
+  });
+
+  it('is off by default', () => {
+    expect(markup().hasAttribute('data-equal-width')).toBe(false);
+  });
+});

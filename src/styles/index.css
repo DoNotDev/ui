@@ -24,6 +24,16 @@
 /* HeaderMenu - controls inline from laptop up, hamburger below */
 @import '../components/layout/components/header/HeaderMenu.css';
 
+/* Trans (@donotdev/core): the colour tags of translation strings (<accent>, <primary>…). Here,
+   in the stylesheet, so the server HTML paints them on the first frame. !important and the text
+   fill override a gradient heading's transparent text. */
+.dndev-trans-accent { color: var(--accent) !important; -webkit-text-fill-color: var(--accent) !important; }
+.dndev-trans-primary { color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+.dndev-trans-muted { color: var(--muted-foreground) !important; -webkit-text-fill-color: var(--muted-foreground) !important; }
+.dndev-trans-success { color: var(--success) !important; -webkit-text-fill-color: var(--success) !important; }
+.dndev-trans-warning { color: var(--warning) !important; -webkit-text-fill-color: var(--warning) !important; }
+.dndev-trans-error { color: var(--destructive) !important; -webkit-text-fill-color: var(--destructive) !important; }
+
 /* AppIcon - header icon styling */
 .app-icon-header {
   display: inline-flex;

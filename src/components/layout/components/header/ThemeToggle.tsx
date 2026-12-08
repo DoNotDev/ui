@@ -19,7 +19,7 @@ import {
   DropdownMenu,
   DISPLAY,
 } from '@donotdev/components';
-import type { DropdownMenuItemData } from '@donotdev/components';
+import type { DropdownMenuItemData, IconComponent } from '@donotdev/components';
 import { useTranslation } from '@donotdev/core';
 import { useTheme } from '@donotdev/core';
 import type { ThemeInfo } from '@donotdev/core';
@@ -40,9 +40,9 @@ interface ThemeToggleProps {
 
 const getIcon = (
   iconName: string | undefined
-): ComponentType<{ className?: string }> => {
+): IconComponent => {
   if (!iconName) return Palette;
-  return iconByName(iconName, Palette);
+  return iconByName(iconName);
 };
 
 /**

@@ -25,6 +25,7 @@ import { useMemo } from 'react';
 import type { ComponentType } from 'react';
 
 import { cn } from '@donotdev/components';
+import type { IconComponent } from '@donotdev/components';
 import {
   breadcrumbNamespaces,
   getRoutes,
@@ -47,7 +48,7 @@ import { useIsNotFoundDocument } from '../../../routing/NotFoundDocument';
 export interface BreadcrumbItem {
   label: string;
   href?: string;
-  icon?: ComponentType<{ className?: string }>;
+  icon?: IconComponent;
 }
 
 /** Props for the Breadcrumbs component. */
@@ -55,7 +56,7 @@ export interface BreadcrumbsProps {
   /** Custom breadcrumb items - if not provided, will auto-generate from route */
   items?: BreadcrumbItem[];
   /** Custom separator component */
-  separator?: ComponentType<{ className?: string }>;
+  separator?: IconComponent;
   /** Show home icon for root */
   showHome?: boolean;
   /** Custom home href */

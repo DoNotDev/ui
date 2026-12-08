@@ -31,6 +31,7 @@ import type { InternalLinkProps } from './types';
 export function InternalLink({
   path,
   replace,
+  preserveScroll,
   prefetch: _prefetch,
   onClick,
   children,
@@ -50,7 +51,7 @@ export function InternalLink({
     // Internal links: use framework navigation
     e.preventDefault();
     if (onClick) onClick(e);
-    navigate(absolutePath(path), { replace });
+    navigate(absolutePath(path), { replace, preserveScroll });
   };
 
   return (

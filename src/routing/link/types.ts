@@ -26,6 +26,12 @@ export interface InternalLinkProps
   /** Replace the current history entry instead of pushing one */
   replace?: boolean;
   /**
+   * Keep the scroll position instead of scrolling `<main>` to the top, the page already
+   * shown included. Next.js `<Link scroll={false}>`, React Router `preventScrollReset`.
+   * @default false
+   */
+  preserveScroll?: boolean;
+  /**
    * Next.js: `true` (default) prefetches with next/link's default for guests and the full
    * route for signed-in visitors; `false` disables prefetching. Vite: ignored
    */

@@ -175,7 +175,7 @@ describe('EntityList joined to the parent form', () => {
   it('deletable={false}: rows stay selectable, no Delete', () => {
     render(<EntityList entity={lineEntity} parent={parent} deletable={false} />);
     fireEvent.click(screen.getAllByRole('checkbox')[0]!); // select all
-    expect(screen.getByRole('toolbar')).toBeTruthy();
+    expect(screen.getByRole('group', { name: /select/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'bulkEdit.deleteSelected:2' })).toBeNull();
     expect(state.rows.remove).not.toHaveBeenCalled();
   });

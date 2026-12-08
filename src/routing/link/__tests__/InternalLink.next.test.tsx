@@ -8,6 +8,7 @@ const closeAll = vi.hoisted(() => vi.fn());
 const startNavigation = vi.hoisted(() => vi.fn());
 const auth = vi.hoisted(() => ({ isAuthenticated: false }));
 const nextLinkProps = vi.hoisted(() => ({ last: {} as Record<string, unknown> }));
+const scrollToTopIfCurrentUrl = vi.hoisted(() => vi.fn());
 
 // next/link stub: records the props Link hands to it, renders its anchor
 vi.mock('next/link', () => ({
@@ -15,11 +16,19 @@ vi.mock('next/link', () => ({
     href,
     prefetch: _prefetch,
     replace: _replace,
+    scroll: _scroll,
     onNavigate: _onNavigate,
     children,
     ...rest
   }: Record<string, unknown> & { href: string; children?: ReactNode }) => {
-    nextLinkProps.last = { href, prefetch: _prefetch, replace: _replace, onNavigate: _onNavigate, ...rest };
+    nextLinkProps.last = {
+      href,
+      prefetch: _prefetch,
+      replace: _replace,
+      scroll: _scroll,
+      onNavigate: _onNavigate,
+      ...rest,
+    };
     return (
       <a href={href} {...rest}>
         {children}
@@ -31,6 +40,7 @@ vi.mock('@donotdev/ui/routing/hooks', () => ({
   useLocalizedPath: () => (path: string) => `/en${path}`,
   useRoutePath: () => '/current',
 }));
+vi.mock('../../samePageScroll', () => ({ scrollToTopIfCurrentUrl }));
 vi.mock('../../../utils/useAuthSafe', () => ({
   useAuthSafe: (key: 'isAuthenticated') => auth[key],
 }));
@@ -47,6 +57,7 @@ import { InternalLink } from '../InternalLink.next';
 beforeEach(() => {
   closeAll.mockReset();
   startNavigation.mockReset();
+  scrollToTopIfCurrentUrl.mockReset();
   auth.isAuthenticated = false;
   nextLinkProps.last = {};
 });
@@ -112,5 +123,27 @@ describe('InternalLink (Next.js, next/link)', () => {
     // Navigation store: target app path and the rendered route (the store skips same-route)
     expect(startNavigation).toHaveBeenCalledWith('/a', '/current');
     expect(closeAll).toHaveBeenCalledTimes(1);
+  });
+
+  // Regression: on Next, a click on the logo while on the home page did nothing (the App
+  // Router renders nothing new for the current URL, so it never scrolls).
+  it('on navigate, hands the localized href to the same-page scroll', () => {
+    render(<InternalLink path="/">Home</InternalLink>);
+    expect(scrollToTopIfCurrentUrl).not.toHaveBeenCalled();
+    (nextLinkProps.last.onNavigate as () => void)();
+    expect(scrollToTopIfCurrentUrl).toHaveBeenCalledWith('/en/');
+  });
+
+  it('scroll to the top by default; preserveScroll → next/link scroll={false}, no same-page scroll', () => {
+    render(<InternalLink path="/a">A</InternalLink>);
+    expect(nextLinkProps.last.scroll).toBe(true);
+    render(
+      <InternalLink path="/?page=2" preserveScroll>
+        Page 2
+      </InternalLink>
+    );
+    expect(nextLinkProps.last.scroll).toBe(false);
+    (nextLinkProps.last.onNavigate as () => void)();
+    expect(scrollToTopIfCurrentUrl).not.toHaveBeenCalled();
   });
 });

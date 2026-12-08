@@ -12,8 +12,6 @@
 export { default as FeatureDisabled } from './FeatureDisabled';
 export { default as Icon } from './icon';
 export { RedirectOverlay } from './RedirectOverlay';
-export { default as ProgressBar } from './ProgressBar';
-export { default as Skeleton } from './Skeleton';
 export { default as FeatureCard } from './FeatureCard';
 export type { FeatureCardProps } from './FeatureCard';
 export { default as TechBento } from './TechBento';

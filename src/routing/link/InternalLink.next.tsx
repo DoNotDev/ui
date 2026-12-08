@@ -19,6 +19,7 @@ import { useNavigationStore, useOverlayStore } from '@donotdev/core';
 import { useLocalizedPath, useRoutePath } from '@donotdev/ui/routing/hooks';
 
 import { useAuthSafe } from '../../utils/useAuthSafe';
+import { scrollToTopIfCurrentUrl } from '../samePageScroll';
 import { absolutePath } from './absolutePath';
 import type { InternalLinkProps } from './types';
 
@@ -36,14 +37,18 @@ import type { InternalLinkProps } from './types';
  * - Plain left click: client-side navigation, open overlays closed (same as `navigate()`).
  *   Modifier / middle clicks keep the browser default (new tab). An `onClick` calling
  *   `preventDefault()` cancels the navigation.
+ * - Click on a link to the page already shown (same path and query, no `#hash`): the page
+ *   scrolls back to the top (`scrollToTopIfCurrentUrl`), as on Vite.
+ * - `preserveScroll`: next/link `scroll={false}`, no same-page scroll either.
  *
- * @version 0.2.0
+ * @version 0.3.0
  * @since 0.3.2
  * @author AMBROISE PARK Consulting
  */
 export function InternalLink({
   path,
   replace,
+  preserveScroll,
   prefetch = true,
   children,
   ...anchorProps
@@ -53,6 +58,7 @@ export function InternalLink({
   const routePath = useRoutePath();
   const startNavigation = useNavigationStore((state) => state.startNavigation);
   const signedIn = useAuthSafe('isAuthenticated');
+  const href = localize(absolutePath(path));
 
   return (
     // Anchor attributes first: the localized `href` always wins. A caller typed loosely (a
@@ -60,12 +66,17 @@ export function InternalLink({
     // path on every English link of the nav menu (owner 2026-12-03).
     <NextLink
       {...anchorProps}
-      href={localize(absolutePath(path))}
+      href={href}
       replace={replace}
+      scroll={!preserveScroll}
       prefetch={!prefetch ? false : signedIn ? true : null}
       onNavigate={() => {
         startNavigation(absolutePath(path), routePath);
         closeAll();
+        // GOTCHA: on the current URL, Next refreshes the page's dynamic data (skipped for a
+        // static, prefetched page; dev is always dynamic) but never scrolls
+        // (app-router-state.js). Keep the navigation: top + fresh, as a plain link reload.
+        if (!preserveScroll) scrollToTopIfCurrentUrl(href);
       }}
     >
       {children}

@@ -41,6 +41,13 @@ export interface HeaderPriorityMenuProps {
    * (language, sign-out), make it the last items instead.
    */
   menu?: ReactNode;
+  /**
+   * Every item in the row as wide as the widest one, its control filling that width (owner
+   * 2026-12-06). The fit then counts the widest width for each item. Before the browser has
+   * measured (server HTML) the items keep their own width.
+   * @default false
+   */
+  equalWidth?: boolean;
 }
 
 /** The whole control area: fills the header row's free space, controls at its end. */
@@ -138,6 +145,7 @@ export function HeaderPriorityMenu({
   pinned,
   items,
   menu,
+  equalWidth = false,
 }: HeaderPriorityMenuProps) {
   const { t } = useTranslation('dndev');
   const [open, setOpen] = useState(false);
@@ -148,6 +156,8 @@ export function HeaderPriorityMenu({
   // HTML: on a phone it is needed, and CSS hides it from laptop width up (HeaderMenu.css), so
   // neither width jumps when the measure decides (owner 2026-12-01: the burger popped in on phone).
   const [measured, setMeasured] = useState(false);
+  // equalWidth: the widest item's width (px), once measured.
+  const [itemWidth, setItemWidth] = useState<number>();
   const barRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef<HTMLDivElement>(null);
@@ -169,9 +179,12 @@ export function HeaderPriorityMenu({
         lead.getBoundingClientRect().width -
         gap;
       // Ghost children are the items in order, labels in full.
-      const needs = Array.from(ghost.children)
+      const widths = Array.from(ghost.children)
         .filter((child): child is HTMLElement => child instanceof HTMLElement)
-        .map((child) => child.getBoundingClientRect().width + gap);
+        .map((child) => child.getBoundingClientRect().width);
+      const widest = Math.max(0, ...widths);
+      if (equalWidth) setItemWidth(widest);
+      const needs = widths.map((width) => (equalWidth ? widest : width) + gap);
       // No `menu` and every item fits: no burger, its room goes to the items.
       setMeasured(true);
       if (!hasMenu && needs.reduce((sum, need) => sum + need, 0) <= base) {
@@ -196,9 +209,14 @@ export function HeaderPriorityMenu({
     observer.observe(burgerGhost);
     for (const child of Array.from(ghost.children)) observer.observe(child);
     return () => observer.disconnect();
-  }, [keys, hasMenu]);
+  }, [keys, hasMenu, equalWidth]);
 
   const inRow = items.slice(0, shown);
+  // equalWidth: the measured width reaches the row's items through a variable (HeaderMenu.css).
+  const itemsRowStyle =
+    equalWidth && itemWidth !== undefined
+      ? ({ ...ITEMS_ROW, '--header-item-width': `${itemWidth}px` } as CSSProperties)
+      : ITEMS_ROW;
   const inBurger = items.slice(shown);
   const burgerShown = hasMenu || inBurger.length > 0;
   const burgerUnmeasured = !measured && !burgerShown;
@@ -273,7 +291,8 @@ export function HeaderPriorityMenu({
         wrap="wrap"
         width="fit"
         data-header-items=""
-        style={ITEMS_ROW}
+        data-equal-width={equalWidth || undefined}
+        style={itemsRowStyle}
       >
         <Stack aria-hidden style={SPACER}>
           {null}

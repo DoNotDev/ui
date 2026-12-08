@@ -35,15 +35,17 @@ import { Link, DnDevNavigationMenu } from '@donotdev/ui';
 
 **Link Component:**
 ```tsx
-<Link path="/products" label="Products" icon="Package" />
+<Link path="/products" label="Products" icon={<Package />} />
 <Link path="/users/:id" replace prefetch={false}>User Details</Link>
+<Link path="/catalogue?page=2" preserveScroll>Next page</Link>
 ```
 
 Internal paths render a real `<a href>` on both platforms (via `@donotdev/ui/routing/link`, resolved like `routing/hooks`):
 - **Next.js:** `next/link`. `prefetch` (default `true`): guests get next/link's default prefetch (production only: static routes fully, dynamic routes up to the nearest `loading.js`); signed-in visitors (`useAuth('isAuthenticated')`, cookie snapshot until the provider is ready) get `prefetch={true}`, the full route of each visible link, because their pages render per request (session tree) and the default skips them. `prefetch={false}` disables it for everyone. An `onClick` calling `preventDefault()` cancels the navigation.
 - **Vite:** `<a href>` navigated by react-router; `prefetch` has no effect. The `href` is the app path: one URL per page, the language lives in the language store (core `I18N.md`, Language and URLs).
+- `preserveScroll` keeps the scroll position (filters, tabs, pagination): the router's own option, next/link `scroll={false}` on Next.js, React Router `preventScrollReset` on Vite. Same option as `navigate()`.
 - Modifier / middle clicks keep the browser default (new tab). External URLs (`http(s)`, `mailto:`, `tel:`) are plain `<a target="_blank">`. Cards (`href`) and Tables render links through `Link`, so they get the same behaviour.
-- String `icon` names (`"Package"`) load per icon (own chunk); prefer an imported component (`icon={Package}`) for server-rendered icons.
+- `icon`: an element (`icon={<Package />}`, imported from `lucide-react`) or an emoji. An icon name string (`"Package"`) resolves only if a theme (`--theme-icon`) or a route (`PageMeta.icon`) declares it (build-time registry); any other name throws.
 
 **DnDevNavigationMenu (Sidebar/Header):**
 ```tsx
@@ -275,15 +277,17 @@ navigate('back', { fallback: '/catalogue' }); // other target after a direct lan
 const back = useBack(); // same, as a handler: useBack('/catalogue') to override the fallback
 ```
 
-A back navigation never leaves the app. The visitor landed on the page directly (link from another site, typed URL, new tab): there is no in-app page to return to, so it opens the fallback (`'/'` by default). Next and Vite alike; the navigation store's `inAppHistory` (set by `DnDevLayout` on the first route change) decides. `@donotdev/expo`: `router.canGoBack()` decides, same fallback.
+A back navigation never leaves the app. The visitor landed on the page directly (link from another site, typed URL, new tab): there is no in-app page to return to, so it opens the fallback (`'/'` by default). Next and Vite alike; the navigation store's `inAppHistory` (set by `DnDevLayout` on the first route change) decides.
 
 **With options:**
 ```tsx
 navigate('/products', {
   replace: true,        // Replace history entry
-  preserveScroll: true, // Preserve scroll position
+  preserveScroll: true, // Keep the scroll position (default: <main> back to the top)
 });
 ```
+
+`preserveScroll` is each router's own option: Next.js `router.push/replace(url, { scroll: false })`, React Router `navigate(url, { preventScrollReset: true })` (the framework's `<main>` scroll restoration reads it, as React Router's `<ScrollRestoration />` does). A raw React Router `<Link preventScrollReset>` is honoured too. Same name as Inertia's `preserveScroll`.
 
 ---
 
@@ -330,6 +334,8 @@ function NavigationItem({ path }) {
 ### 7. Navigation Feedback (built in)
 
 Every in-app navigation started by the framework (`Link`, `useNavigate`, the Next language switch) shows the same feedback, Next and Vite alike, with no app code: the current page stays on screen, `<main>` is `aria-busy="true"` and a trickle progress bar (accent `Progress`, `aria-hidden`) lies under the header: shown after `--dur-fast` (an instant navigation shows nothing), it grows fast to ~50% (`--dur-slow`), then slower and slower toward 90% (10s ease-out), never reaching the end; when the navigation ends it completes (`--dur-normal`), fades out (`--dur-normal`) and is removed. Only `transform` and `opacity` move, so it keeps moving while the next page loads and renders; under `prefers-reduced-motion` it is a still full bar. The navigation store (`useNavigationStore`: `navigating`, `startNavigation(to?, from?)`, `endNavigation()`) holds it: the entry points start it (a navigation to the route already shown starts nothing), `DnDevLayout` ends it when the rendered route (path or language) changes, redirects included. Browser back / forward shows none and needs none: both routers restore the page from their cache synchronously (measured: shop 132-645ms, admin ~270ms, main thread busy throughout), so nothing could paint meanwhile. On Vite the route pages share one Suspense boundary (RootLayout): the first load shows the spinner, an in-app navigation keeps the current page while the next page's code loads. A raw `next/link`, `<a>` or `react-router` call bypasses it: use the framework `Link` / `useNavigate` (Mistake 5).
+
+**Same page again (built in).** A `Link` or `navigate()` to the page already shown (same path and query, no `#hash`: the logo on the home page, the current menu item) scrolls `<main>` back to the top and the router still refreshes the page, as a reload does on a classic site: smooth, instant under `prefers-reduced-motion`. Next refreshes the page's dynamic data in the background, no flash (a static, prefetched page sends no request; in dev every page is dynamic). Next and Vite alike, no app code (`routing/samePageScroll.ts`: Next `InternalLink` / `useNavigate`, Vite scroll restoration in `RootLayout`). `preserveScroll` (on `Link` or `navigate()`) skips it. A `#hash` target scrolls to its anchor as before.
 
 ## Outlet and Nested Routes
 
@@ -578,7 +584,7 @@ const page = searchParams.get('page');
 const menuItems = useNavigationItems(); // Auth-filtered routes
 
 // Link component
-<Link path="/products" label="Products" icon="Package" />
+<Link path="/products" label="Products" icon={<Package />} />
 ```
 
 ---

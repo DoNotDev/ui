@@ -50,6 +50,8 @@ text-align: left;
 text-align: start;
 ```
 
+Radix components (Tabs, NavigationMenu, RadioGroup, Toolbar, menus...) take their direction from the framework provider (`UIProviders` follows the language, like `<html dir>`): never pass `dir` to one to force a direction.
+
 Same for inline styles: `textAlign: 'start'` not `textAlign: 'left'`. Same for data attributes: `data-text-align="start|center|end"`.
 
 ---

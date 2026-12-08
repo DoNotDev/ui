@@ -14,8 +14,8 @@
  * @author AMBROISE PARK Consulting
  */
 
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Suspense, lazy, useContext, useEffect, useLayoutEffect, useRef } from 'react';
+import { Outlet, UNSAFE_DataRouterStateContext, useLocation } from 'react-router-dom';
 
 import { Spinner } from '@donotdev/components';
 import { globalEmitter, isClient, QueryProviders } from '@donotdev/core';
@@ -24,6 +24,7 @@ import type { LayoutConfig } from '@donotdev/core';
 import { DnDevLayout } from '../internal/layout/DnDevLayout';
 import { UIProviders } from '../internal/providers/UIProviders';
 import { AuthReturnTo } from '../routing/AuthReturnTo';
+import { MAIN_SCROLL_SELECTOR, pageUrlKey, scrollMainToTop } from '../routing/samePageScroll';
 import { PasswordResetCallback } from '../utils/useAuthSafe';
 import { ChatBot } from '../utils/useChatbotSafe';
 
@@ -58,19 +59,27 @@ const RedirectOverlay = lazy(() =>
  *
  * Behavior:
  * - New navigation (PUSH): Scroll main element to top
+ * - Navigation to the page already shown (same path and query, no `#hash`; React Router
+ *   gives it a new location key): smooth scroll to top (`scrollMainToTop`), as on Next.js
  * - Back/Forward (POP): Restore previous scroll position
+ * - `preventScrollReset` (`navigate(path, { preserveScroll: true })`, React Router's
+ *   `<Link preventScrollReset>`): keep the scroll position. Read from the data router's
+ *   state, as React Router's own `<ScrollRestoration />` does.
  *
- * @version 0.1.0
+ * @version 0.3.0
  * @since 0.0.1
  * @author AMBROISE PARK Consulting
  */
 function CustomScrollRestoration() {
   const location = useLocation();
+  // Same flag React Router's <ScrollRestoration /> reads; set with this location.
+  const preventScrollReset = useContext(UNSAFE_DataRouterStateContext)?.preventScrollReset;
   const scrollPositions = useRef<Map<string, number>>(new Map());
   const prevLocationKey = useRef<string | null>(null);
+  const prevPageUrl = useRef<string | null>(null);
 
   useEffect(() => {
-    const mainElement = document.querySelector('main[role="main"]');
+    const mainElement = document.querySelector(MAIN_SCROLL_SELECTOR);
     if (!mainElement) return;
 
     // main is always the sole scroll container (overflow-y: auto)
@@ -85,18 +94,23 @@ function CustomScrollRestoration() {
 
     // Check if this is a back/forward navigation (POP) by checking saved position
     const saved = scrollPositions.current.get(location.key);
+    const pageUrl = pageUrlKey(location.pathname, location.search);
 
     if (saved !== undefined) {
       // POP navigation - restore scroll position
       requestAnimationFrame(() => {
         mainElement.scrollTop = saved;
       });
-    } else {
-      // PUSH navigation - scroll to top
+    } else if (pageUrl === prevPageUrl.current && !location.hash && !preventScrollReset) {
+      // Same page again (logo on the home page, current menu item)
+      scrollMainToTop();
+    } else if (!preventScrollReset) {
+      // PUSH navigation - scroll to top (preserveScroll leaves main where it is)
       mainElement.scrollTop = 0;
     }
 
     prevLocationKey.current = location.key;
+    prevPageUrl.current = pageUrl;
 
     // Cleanup: Keep only last 20 positions to prevent memory leaks
     if (scrollPositions.current.size > 20) {
@@ -105,7 +119,7 @@ function CustomScrollRestoration() {
         break;
       }
     }
-  }, [location.pathname, location.key]);
+  }, [location.pathname, location.search, location.hash, location.key]);
 
   return null;
 }
