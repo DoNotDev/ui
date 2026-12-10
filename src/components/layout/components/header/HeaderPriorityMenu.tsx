@@ -26,6 +26,20 @@ export interface HeaderPriorityItem {
   key: string;
   /** The control, as shown in the row and in the burger panel. */
   node: ReactNode;
+  /**
+   * The item carries the accent dot (e.g. `<HeaderNavigation path="/brands" badge />` shows
+   * it). While the item sits in the burger instead of the row, the burger button shows the same
+   * dot and its accessible name says there is something new (`navigation.new`), so the mark is
+   * not lost on a phone. The dot takes no width: the burger's measured width does not change.
+   * Before the browser has measured (server HTML) any marked item puts the dot on the burger
+   * (shown on phones only, by CSS), so a phone has it at first paint.
+   *
+   * @example
+   * ```tsx
+   * { key: 'brands', mark: hasNewBrand, node: <HeaderNavigation path="/brands" badge={hasNewBrand ? true : undefined} /> }
+   * ```
+   */
+  mark?: boolean;
 }
 
 /** Props for the HeaderPriorityMenu component. */
@@ -220,11 +234,22 @@ export function HeaderPriorityMenu({
   const inBurger = items.slice(shown);
   const burgerShown = hasMenu || inBurger.length > 0;
   const burgerUnmeasured = !measured && !burgerShown;
+  // A marked item in the burger: the burger shows the dot (absolute, no width: the measure copy
+  // below carries it too, and its width stays the same). Before the browser has measured, any
+  // marked item counts: the server HTML shows the burger on a phone (CSS hides it from laptop
+  // width up), where a marked item has no room in the row, so the dot is there at first paint
+  // instead of popping in after the measure (owner 2026-12-10: no blink).
+  const burgerMarked = (measured ? inBurger : items).some((item) => item.mark);
   const burgerButton = (
     <Button
       variant={BUTTON_VARIANT.GHOST}
       icon={Menu}
-      aria-label={t('navigation.headerMenu')}
+      badge={burgerMarked ? true : undefined}
+      aria-label={
+        burgerMarked
+          ? `${t('navigation.headerMenu')} (${t('navigation.new')})`
+          : t('navigation.headerMenu')
+      }
     />
   );
   const closeAfterAction = (event: MouseEvent<HTMLElement>) => {

@@ -63,8 +63,18 @@ export interface HeaderNavigationProps {
    * Single-item mode only: count bubble on the item's icon (work waiting on that page: orders
    * to prepare, accounts to review). `0` or absent shows none. The count is added to the
    * link's accessible name ("Orders (3)"), the bubble itself being decorative.
+   *
+   * `true` shows the accent dot instead (no number: something new on that page, e.g. a new
+   * brand). It takes no width, and the link's accessible name gets the `navigation.new` string
+   * ("Brands (New)"). Pair it with `mark` on a `HeaderPriorityItem` so the burger shows the
+   * dot when the link has moved into it.
+   *
+   * @example
+   * ```tsx
+   * <HeaderNavigation path="/brands" badge={hasNewBrand ? true : undefined} />
+   * ```
    */
-  badge?: number;
+  badge?: number | true;
 }
 
 /**
@@ -96,13 +106,20 @@ const HeaderNavigation: ComponentType<HeaderNavigationProps> = ({
   // modes; `nav-link`: the look of every link to a page, current page = a marker).
   if (path) {
     if (!singleRoute) return null;
-    const count = badge && badge > 0 ? badge : undefined;
+    const count = typeof badge === 'number' && badge > 0 ? badge : undefined;
+    const mark = badge === true;
     return (
       <Button
         data-role="nav-link"
         display={display}
-        badge={count}
-        aria-label={count ? `${singleRoute.label} (${count})` : undefined}
+        badge={mark || count}
+        aria-label={
+          mark
+            ? `${singleRoute.label} (${t('navigation.new')})`
+            : count
+              ? `${singleRoute.label} (${count})`
+              : undefined
+        }
         icon={
           showIcons ? (
             <Icon icon={singleRoute.icon} fallback={LinkIcon} />

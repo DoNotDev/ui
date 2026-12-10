@@ -16,6 +16,7 @@
  * @author AMBROISE PARK Consulting
  */
 
+export * from './ai';
 export * from './components';
 export * from './crud';
 export * from './data/techLogos';

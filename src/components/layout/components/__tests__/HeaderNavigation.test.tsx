@@ -70,4 +70,12 @@ describe('HeaderNavigation single-item mode', () => {
     expect(none).toContain('aria-label="Catalogue"');
     expect(none).not.toMatch(/>0</);
   });
+
+  it('badge true: the accent dot, and "new" in the accessible name', () => {
+    nav.isActive = false;
+    const html = renderToString(<HeaderNavigation path="/catalogue" badge />);
+    expect(html).toContain('dndev-interactive-dot');
+    expect(html).toContain('aria-label="Catalogue (navigation.new)"');
+    expect(html).not.toContain('dndev-interactive-badge');
+  });
 });

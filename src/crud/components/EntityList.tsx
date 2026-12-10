@@ -220,9 +220,10 @@ function nameFieldOf(entity: AnyEntity, fieldsToShow: string[]): string | undefi
 
 /**
  * Columns of the entity's list fields (the parent column hidden), formatted,
- * sized by field type, edited in their cells when `editing`.
+ * sized by field type, edited in their cells when `editing`. Also the columns of
+ * the capability screens' lists (`../../ai`), from the fields their schemas map to.
  */
-function entityColumns<T extends ListRow>(
+export function entityColumns<T extends ListRow>(
   entity: AnyEntity,
   fieldsToShow: string[],
   options: {

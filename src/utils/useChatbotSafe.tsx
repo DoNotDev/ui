@@ -3,7 +3,7 @@
 
 /**
  * @fileoverview Safe useChatbot wrapper and the config-gated bot mount
- * @description The decision-tree bot when `@donotdev/ai` is installed, degraded when it is not:
+ * @description The app's bot when `@donotdev/ai` is installed, degraded when it is not:
  * `useChatbotSafe(key)` (the bot's API or `DEGRADED_CHATBOT_API`), `isChatbotAvailable` (the
  * package is installed) and `ChatBot` (the framework mount: renders the bot only when the app
  * config has `ai.chatbot`: its launcher is in the server HTML, the bot's chunk loads on intent).
