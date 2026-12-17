@@ -8,8 +8,8 @@
  *
  * ## CRITICAL: DO NOT USE DYNAMIC IMPORTS
  *
- * This file MUST use sync `import * as oauthModule from '@donotdev/oauth'`
- * at module level. DO NOT refactor to use async `import('@donotdev/oauth').then(...)`.
+ * This file MUST use a sync NAMED import `import { useOAuth } from '@donotdev/oauth'`
+ * at module level (never a namespace: it keeps the whole package in every first load). DO NOT refactor to use async `import('@donotdev/oauth').then(...)`.
  *
  * ### Why sync import is required:
  *
@@ -25,8 +25,8 @@
  *    the consuming app doesn't have them as dependencies. This causes the
  *    real hook to activate unexpectedly → Rules of Hooks violation.
  *
- * 4. **Decision is immutable**: With sync import, `oauthModule?.useOAuth`
- *    is evaluated ONCE at module load. It's either the real hook or undefined.
+ * 4. **Decision is immutable**: With sync import, `useOAuth`
+ *    is read ONCE at module load. It's either the real hook or undefined.
  *    This never changes during the app lifecycle.
  *
  * @see docs/development/GRACEFUL_DEGRADATION.md
@@ -37,12 +37,12 @@
 
 import type { OAuthAPI } from '@donotdev/core';
 import { DEGRADED_OAUTH_API } from '@donotdev/core';
-import * as oauthModule from '@donotdev/oauth';
+import { useOAuth } from '@donotdev/oauth';
 
 // Check if real hook exists (will be undefined if Vite aliased to empty module)
 const realUseOAuth:
   | (<K extends keyof OAuthAPI>(key: K) => OAuthAPI[K])
-  | undefined = oauthModule?.useOAuth;
+  | undefined = useOAuth;
 
 /**
  * Stub that returns degraded OAuth values.

@@ -46,7 +46,7 @@ import {
 import { CrudCard } from './CrudCardLink';
 import { CrudLoadError } from './CrudLoadError';
 import { useNavigate } from '../../routing';
-import { useAuthSafe } from '../../utils/useAuthSafe';
+import { useCaller } from '../../utils/useCaller';
 
 export type { EntityCardListProps };
 
@@ -194,7 +194,7 @@ export function EntityCardList({
   const isPreview = !!preview;
 
   const navigate = useNavigate();
-  const viewerRole = useAuthSafe('userRole');
+  const caller = useCaller();
   const base = basePath ?? `/${entity.collection}`;
 
   // useCrudCardList -> handles fetching + client-side filter/search/sort via `processed`
@@ -324,7 +324,7 @@ export function EntityCardList({
                   entity={entity}
                   data={rawData}
                   fieldsToFilter={fieldsToFilter}
-                  viewerRole={viewerRole}
+                  caller={caller}
                 />
               )}
             </Stack>

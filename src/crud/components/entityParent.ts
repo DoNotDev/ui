@@ -16,7 +16,7 @@
  */
 
 import { describeEntity } from '@donotdev/core';
-import type { AnyEntity, EntityListParent } from '@donotdev/core';
+import type { AnyEntity, Caller, EntityListParent } from '@donotdev/core';
 
 /** Record id shape accepted from a URL (Firestore ids, UUIDs, slugs). */
 const RECORD_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -78,17 +78,17 @@ export function childCreatePath(
 
 /**
  * Create-form values taken from the URL: reference fields of the entity the
- * viewer may set on create, whose value is a record id. Anything else is ignored.
+ * caller may set on create, whose value is a record id. Anything else is ignored.
  *
  * @param entity - The entity being created
  * @param params - The current URL's search params
- * @param viewerRole - The viewer's role
+ * @param caller - Who creates (`useCaller()`)
  * @returns The prefilled reference values (empty when none)
  */
 export function referencePrefillFromQuery(
   entity: AnyEntity,
   params: URLSearchParams,
-  viewerRole: string
+  caller: Caller
 ): Record<string, string> {
   const prefill: Record<string, string> = {};
   for (const [key, value] of params.entries()) {
@@ -96,7 +96,7 @@ export function referencePrefillFromQuery(
       Object.hasOwn(entity.fields, key) &&
       isReferenceField(entity, key) &&
       RECORD_ID.test(value) &&
-      describeEntity(entity).fields[key]?.editableFor(viewerRole, 'create') === true
+      describeEntity(entity).fields[key]?.editableFor(caller, 'create') === true
     ) {
       prefill[key] = value;
     }

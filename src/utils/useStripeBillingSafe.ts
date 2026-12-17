@@ -8,8 +8,8 @@
  *
  * ## CRITICAL: DO NOT USE DYNAMIC IMPORTS
  *
- * This file MUST use sync `import * as billingModule from '@donotdev/billing'`
- * at module level. DO NOT refactor to use async `import('@donotdev/billing').then(...)`.
+ * This file MUST use a sync NAMED import `import { useStripeBilling } from '@donotdev/billing'`
+ * at module level (never a namespace: it keeps the whole package in every first load). DO NOT refactor to use async `import('@donotdev/billing').then(...)`.
  *
  * ### Why sync import is required:
  *
@@ -25,8 +25,8 @@
  *    the consuming app doesn't have them as dependencies. This causes the
  *    real hook to activate unexpectedly → Rules of Hooks violation.
  *
- * 4. **Decision is immutable**: With sync import, `billingModule?.useStripeBilling`
- *    is evaluated ONCE at module load. It's either the real hook or undefined.
+ * 4. **Decision is immutable**: With sync import, `useStripeBilling`
+ *    is read ONCE at module load. It's either the real hook or undefined.
  *    This never changes during the app lifecycle.
  *
  * @see docs/development/GRACEFUL_DEGRADATION.md
@@ -35,7 +35,7 @@
  * @author AMBROISE PARK Consulting
  */
 
-import * as billingModule from '@donotdev/billing';
+import { useStripeBilling } from '@donotdev/billing';
 import type { BillingAuthState } from '@donotdev/billing';
 import type { BillingAPI } from '@donotdev/core';
 import { DEGRADED_BILLING_API } from '@donotdev/core';
@@ -49,7 +49,7 @@ const realUseStripeBilling:
       key: K,
       authState?: BillingAuthState
     ) => BillingAPI[K])
-  | undefined = billingModule?.useStripeBilling;
+  | undefined = useStripeBilling;
 
 /**
  * Stub that returns degraded billing values.

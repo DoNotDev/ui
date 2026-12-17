@@ -19,7 +19,7 @@
  * ## Key Features
  *
  * - **Automatic Route Discovery**: Scans src/pages/*.tsx files and generates routes
- * - **Authentication Integration**: AuthGuard wraps all routes with configurable access control
+ * - **Authentication Integration**: AuthGuard wraps guarded routes (`isPublicPage`, `@donotdev/core`) with configurable access control
  * - **Lazy Loading**: Discovered routes are code-split for optimal performance
  * - **SEO Optimization**: Preserves meta information from discovered routes
  * - **Error Handling**: Built-in 404 handling and loading states
@@ -53,8 +53,8 @@ import type { ComponentType, LazyExoticComponent, ReactNode } from 'react';
 import { createBrowserRouter } from 'react-router-dom';
 import type { RouteObject } from 'react-router-dom';
 
-import type { PageAuth, LayoutConfig, LayoutPreset } from '@donotdev/core';
-import { useLayout } from '@donotdev/core';
+import type { PageAuth, PageMetaAuth, LayoutConfig, LayoutPreset } from '@donotdev/core';
+import { isPublicPage, useLayout } from '@donotdev/core';
 
 import { RootLayout } from './RootLayout';
 import { AuthGuard } from '../routing/AuthGuard';
@@ -207,26 +207,20 @@ const LayoutRoute = ({
 /**
  * Parse auth configuration to PageAuth | false for AuthGuard
  *
- * Handles various auth configurations from route discovery:
- * - boolean true: Convert to { required: true }
- * - boolean false: Return false (public)
- * - PageAuth object: Return as-is
- * - function: Invalid config, default to public
- * - undefined/null: Default to public
+ * One rule for public or guarded: `isPublicPage` (`@donotdev/core`, the rule of the
+ * sitemap, robots and the Next guard):
+ * - Guarded (`true`, or `required: true`, a `role` or a `tier`): the page's
+ *   PageMetaAuth object, `true` as `{ required: true }`
+ * - Public (`false`, absent, `{}`, `{ required: false }`): `false` (no AuthGuard)
  *
  * @param auth - Auth configuration from route discovery
  * @returns Clean PageAuth or false for AuthGuard
  */
 function parseAuthConfig(
-  auth: boolean | PageAuth | null | undefined
+  auth: PageMetaAuth | null | undefined
 ): PageAuth | false {
-  if (typeof auth === 'boolean') {
-    return auth ? { required: true } : false;
-  }
-  if (typeof auth === 'object' && auth !== null) {
-    return auth; // Return PageAuth object as-is
-  }
-  return false; // Default to public
+  if (!auth || isPublicPage(auth)) return false;
+  return auth === true ? { required: true } : auth;
 }
 
 /**
@@ -242,7 +236,7 @@ export interface RouteGroup {
 export interface RouteGroupEntry {
   path: string;
   component: PageComponentFactory;
-  auth?: boolean | PageAuth;
+  auth?: PageMetaAuth;
   label?: string;
   importPath?: string;
   exportName?: string;

@@ -5,8 +5,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ReactNode } from 'react';
 
-/** Snapshots NextJsAppProviders handed to AuthSessionProvider, in render order */
-const seen = vi.hoisted(() => ({ snapshots: [] as unknown[] }));
+/**
+ * Snapshots NextJsAppProviders handed to AuthSessionProvider, in render order; the
+ * server-inserted HTML callbacks; the recorder handed to RequestLanguageProvider
+ */
+const seen = vi.hoisted(() => ({
+  snapshots: [] as unknown[],
+  inserted: [] as Array<() => unknown>,
+  recorders: [] as unknown[],
+  scriptText: null as string | null,
+}));
 
 // Hoisted with the vi.mock factories that use them
 const { Pass, Empty } = vi.hoisted(() => ({
@@ -14,7 +22,12 @@ const { Pass, Empty } = vi.hoisted(() => ({
   Empty: () => null,
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => {}, prefetch: () => {} }),
+  useServerInsertedHTML: (callback: () => unknown) => {
+    seen.inserted.push(callback);
+  },
+}));
 vi.mock('@tanstack/react-query-next-experimental', () => ({
   ReactQueryStreamedHydration: Pass,
 }));
@@ -31,11 +44,30 @@ vi.mock('@donotdev/core', () => ({
   },
   AppConfigProvider: Pass,
   LanguageNavigationProvider: Pass,
+  createTranslationRecorder: () => ({
+    record: () => {},
+    takeScriptText: () => {
+      const text = seen.scriptText;
+      seen.scriptText = null;
+      return text;
+    },
+  }),
+  preloadLanguage: async () => {},
+  TRANSLATION_SCRIPT_ATTRIBUTE: 'data-dndev-i18n',
   useNavigationStore: (
     select: (s: { startNavigation: (to?: string, from?: string) => void }) => unknown
   ) => select({ startNavigation: () => {} }),
   QueryProviders: Pass,
-  RequestLanguageProvider: Pass,
+  RequestLanguageProvider: ({
+    recorder,
+    children,
+  }: {
+    recorder: unknown;
+    children: ReactNode;
+  }) => {
+    seen.recorders.push(recorder);
+    return <>{children}</>;
+  },
   getI18nInstance: () => ({ language: 'fr', changeLanguage: async () => {} }),
   getLanguageRouting: () => ({ languages: ['fr', 'en'], defaultLanguage: 'fr' }),
   getRequestLanguage: () => 'fr',
@@ -135,5 +167,33 @@ describe('NextJsAppProviders auth snapshot', () => {
         </NextJsAppProviders>
       )
     ).toBeNull();
+  });
+});
+
+// Decision 2026-12-13-bundle-next-steps D3 A: the page's HTML carries the lazy namespaces
+// the server render read, for the hydration pass (the browser JS keeps the eager ones)
+describe('NextJsAppProviders translation transfer', () => {
+  beforeEach(() => {
+    seen.inserted = [];
+    seen.recorders = [];
+  });
+
+  it("hands the request's recorder to the render and inserts what it recorded at each flush", () => {
+    renderToStaticMarkup(
+      <NextJsAppProviders serverCookies="" acceptLanguage={null}>
+        <></>
+      </NextJsAppProviders>
+    );
+    expect(seen.recorders).toHaveLength(1);
+    expect(seen.recorders[0]).toBeTruthy();
+    expect(seen.inserted).toHaveLength(1);
+    const flush = seen.inserted[0];
+
+    seen.scriptText = '{"fr":{"shop":{"cart":"Panier \\u003c/b>"}}}';
+    expect(renderToStaticMarkup(<>{flush() as ReactNode}</>)).toBe(
+      '<script type="application/json" data-dndev-i18n="">{"fr":{"shop":{"cart":"Panier \\u003c/b>"}}}</script>'
+    );
+    // Nothing new since the last flush: nothing inserted
+    expect(flush()).toBeNull();
   });
 });

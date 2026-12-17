@@ -30,12 +30,15 @@ vi.mock('@donotdev/core', async () => {
   // AutoMetaTags builds its tags with these (shared with the Vite prerender)
   const headTags = await import('../../../../../../core/utils/src/common/headTags');
   const routeMatch = await import('../../../../../../core/utils/src/common/routeMatch');
+  // The public-or-guarded rule of the robots tag (shared with the sitemap)
+  const pageAuth = await import('../../../../../../core/utils/src/common/pageAuth');
   return {
     ...languagePath,
     // Next: one URL per language with 2+ languages
     hasLanguageUrls: languagePath.isMultilingual,
     ...headTags,
     ...routeMatch,
+    ...pageAuth,
     getLanguageRouting: () => ({ languages: ['fr'], defaultLanguage: 'fr' }),
     // No record shown (layout store routeRecordLabel)
     useLayout: () => null,

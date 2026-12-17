@@ -8,19 +8,22 @@
  *
  * ## CRITICAL: DO NOT USE DYNAMIC IMPORTS
  *
- * This file MUST use sync `import * as crudModule from '@donotdev/crud'`
- * at module level. DO NOT refactor to use async `import('@donotdev/crud').then(...)`.
+ * This file MUST use a sync NAMED import `import { useFormStore } from '@donotdev/crud'`
+ * at module level (never `import * as crudModule`: it keeps the whole crud barrel, field
+ * editors included, in every page's first load). DO NOT refactor to use async
+ * `import('@donotdev/crud').then(...)`. Every name imported from crud must be in
+ * `OPTIONAL_STAND_INS['@donotdev/crud']` (packages/core/config/utils/optionalStandIns.js).
  *
  * @see packages/ui/src/utils/useAuthSafe.ts for pattern reference
  * @see docs/development/GRACEFUL_DEGRADATION.md
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.0.1
  * @author AMBROISE PARK Consulting
  */
 
-import * as crudModule from '@donotdev/crud';
+import { useFormStore } from '@donotdev/crud';
 
-// Sync import - bundler aliases to empty module if not installed
+// Sync named import - bundler aliases to empty module if not installed
 // Decision made ONCE at module load time, never changes
 
 /**
@@ -56,7 +59,7 @@ type FormStoreLike = typeof DEGRADED_FORM_STORE_STATE;
 // Extract useFormStore if available (undefined if package not installed/aliased)
 // Zustand stores have both the hook and getState method
 // why: public selector type is the degraded shape (FormStoreLike), not crud's FormStore state; retyping it changes the exported signature
-const realUseFormStore = crudModule?.useFormStore as unknown as
+const realUseFormStore = useFormStore as unknown as
   | ((<T>(selector: (state: FormStoreLike) => T) => T) & {
       getState: () => FormStoreLike;
     })

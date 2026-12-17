@@ -24,7 +24,7 @@ import {
 } from '@donotdev/components';
 import {
   deriveEntitySeo,
-  hasRoleAccess,
+  describeEntity,
   isFieldVisible,
   useTranslation,
 } from '@donotdev/core';
@@ -35,8 +35,9 @@ import type {
 } from '@donotdev/core';
 
 import { Link, useNavigate } from '../../routing';
-import { useAuthSafe } from '../../utils/useAuthSafe';
+import { useCaller } from '../../utils/useCaller';
 import {
+  callerMay,
   isCrudModuleAvailable,
   useCrud,
   useCrudDoc,
@@ -148,9 +149,9 @@ export function EntityDisplayRenderer<T extends EntityRecord = EntityRecord>({
   const isPreview = !!preview;
   const base = basePath ?? `/${entity.collection}`;
 
-  // Auto-detect role from auth; prop overrides. Preview = design-time showcase, show all fields.
-  const authRole = useAuthSafe('userRole');
-  const viewerRole = viewerRoleProp ?? (isPreview ? 'super' : authRole);
+  // The session's caller; `viewerRole` views as that role. Preview = design-time showcase,
+  // show all fields. UX only: the server returns only what the caller may read.
+  const caller = useCaller(viewerRoleProp ?? (isPreview ? 'super' : undefined));
   // Reactive read: re-renders on every cache write for this document (edits, deletes)
   const {
     data: fetchedData,
@@ -183,7 +184,8 @@ export function EntityDisplayRenderer<T extends EntityRecord = EntityRecord>({
     if (!record) return [];
     return Object.entries(entity.fields).filter(([fieldName, fieldConfig]) => {
       if (excludeFields?.includes(fieldName)) return false;
-      if (!isFieldVisible(fieldConfig.visibility, viewerRole)) return false;
+      // Owner and tenant rules read the record
+      if (!isFieldVisible(fieldConfig.visibility, caller, record, describeEntity(entity).access)) return false;
       if (fieldConfig.visibility === 'hidden') return false;
       if (NON_DISPLAY_TYPES.has(fieldConfig.type)) return false;
       // displayValue resolver returning null hides the field for this record
@@ -195,7 +197,7 @@ export function EntityDisplayRenderer<T extends EntityRecord = EntityRecord>({
         ) !== null
       );
     });
-  }, [entity.fields, viewerRole, record, excludeFields, translate]);
+  }, [entity, caller, record, excludeFields, translate]);
 
   // Loading state
   if (isLoading) {
@@ -257,8 +259,8 @@ export function EntityDisplayRenderer<T extends EntityRecord = EntityRecord>({
   );
   const statusField = visibleFields.find(([name]) => name === 'status');
   const statusValue = statusField ? record.status : undefined;
-  const canEdit = hasRoleAccess(viewerRole, entity.access.update);
-  const canDelete = hasRoleAccess(viewerRole, entity.access.delete);
+  const canEdit = callerMay(entity, 'update', caller, record);
+  const canDelete = callerMay(entity, 'delete', caller, record);
   const showActions = !hideActions && (canEdit || canDelete);
 
   return (

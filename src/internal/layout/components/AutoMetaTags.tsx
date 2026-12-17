@@ -30,6 +30,7 @@ import {
   buildBreadcrumbJsonLd,
   getLanguageRouting,
   hasLanguageUrls,
+  isPublicPage,
   languageUrl,
   languageUrls,
   matchRoute,
@@ -42,7 +43,7 @@ import {
 } from '@donotdev/core';
 import { getDndevConfig } from '@donotdev/core';
 import { useSeoConfig, useAppConfig, getPlatformEnvVar } from '@donotdev/core';
-import type { SeoMeta } from '@donotdev/core';
+import type { PageMetaAuth, SeoMeta } from '@donotdev/core';
 // Platform-specific hooks via conditional exports
 import { useRoutePath, useUrlLanguage } from '@donotdev/ui/routing/hooks';
 
@@ -71,8 +72,8 @@ interface RouteMetadata {
  * Route metadata plus whether the route's page sets its identity on the server: its path
  * is in `routes.manifest.serverMetadataPaths` (Next: entity page, blog post, page module
  * exporting `generateMetadata`, written by the route generator; absent on Vite), and
- * whether the page is auth-only (PageMeta `auth`, same rule as the sitemap's
- * `isIndexableRoute`: noindex by default), and whether the page renders its own
+ * whether the page is guarded (PageMeta `auth`, `isPublicPage` from `@donotdev/core`: the
+ * rule of the sitemap's `isIndexableRoute`; noindex by default), and whether the page renders its own
  * BreadcrumbList (Next entity page: `routes.manifest.recordBreadcrumbPaths`).
  */
 interface ResolvedRouteMetadata {
@@ -115,11 +116,11 @@ function getRouteMetadata(pathname: string): ResolvedRouteMetadata {
   const resolved = (route: {
     path: string;
     meta: RouteMetadata;
-    auth?: unknown;
+    auth?: PageMetaAuth;
   }) => ({
     meta: route.meta,
     serverMetadata: serverMetadataPaths.includes(route.path),
-    authOnly: !!route.auth,
+    authOnly: !isPublicPage(route.auth),
     recordBreadcrumb: recordBreadcrumbPaths.includes(route.path),
   });
   if (routeData && Array.isArray(routeData)) {

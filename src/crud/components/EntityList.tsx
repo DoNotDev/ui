@@ -88,6 +88,7 @@ import {
 import type {
   AnyEntity,
   BulkFailure,
+  Caller,
   EntityField,
   EntityListExtraColumn,
   EntityListParent,
@@ -96,7 +97,7 @@ import type {
 import type { InferEntityData } from '@donotdev/crud';
 
 import { Link, useNavigate } from '../../routing';
-import { useAuthSafe } from '../../utils/useAuthSafe';
+import { useCaller } from '../../utils/useCaller';
 import { cellEditFor } from './cellEditFor';
 import {
   contentLanguagesOf,
@@ -124,6 +125,7 @@ import {
   useJoinedForm,
   applyFilters,
   applySearch,
+  preloadFieldEditorsOnIntent,
 } from '../crudImports';
 
 export type { EntityListProps };
@@ -230,7 +232,7 @@ export function entityColumns<T extends ListRow>(
     t: Translate;
     /** UI language: cell editor option order */
     language: string;
-    viewerRole: string;
+    caller: Caller;
     referenceData: Record<string, Record<string, string>>;
     editing: boolean;
     interactive: boolean;
@@ -241,7 +243,7 @@ export function entityColumns<T extends ListRow>(
     contentLanguages?: readonly ContentLanguage[];
   }
 ): TableColumn<T>[] {
-  const { t, language, viewerRole, referenceData, editing, interactive, contentLanguages } =
+  const { t, language, caller, referenceData, editing, interactive, contentLanguages } =
     options;
   const layout = {
     nameField: nameFieldOf(entity, fieldsToShow),
@@ -266,7 +268,7 @@ export function entityColumns<T extends ListRow>(
           edit: cellEditFor(
             entity,
             fieldName,
-            viewerRole,
+            caller,
             referenceData,
             t,
             language
@@ -474,14 +476,14 @@ function FiltersButton({
   entity,
   data,
   fieldsToFilter,
-  viewerRole,
+  caller,
   activeCount,
   disabled,
 }: {
   entity: AnyEntity;
   data: ListRow[];
   fieldsToFilter: string[];
-  viewerRole: string;
+  caller: Caller;
   activeCount: number;
   disabled?: boolean;
 }) {
@@ -512,7 +514,7 @@ function FiltersButton({
         entity={entity}
         data={data}
         fieldsToFilter={fieldsToFilter}
-        viewerRole={viewerRole}
+        caller={caller}
         hideSort
         // One column; the sheet body scrolls (the sidebar variant's own
         // ScrollArea would clip the filters below the sheet's height)
@@ -800,7 +802,7 @@ function StandaloneEntityList({
   const { bulk } = useCrud(entity);
 
   // In-place editing: unsaved cell values, keyed by record id
-  const viewerRole = useAuthSafe('userRole');
+  const caller = useCaller();
   const [pendingChanges, setPendingChanges] = useState<TablePendingChanges>({});
   // Checked rows (bulk delete); DataTable drops rows that leave the data
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -897,7 +899,7 @@ function StandaloneEntityList({
   const dataColumns = entityColumns<EntityData>(entity, fieldsToShow, {
     t,
     language,
-    viewerRole,
+    caller,
     referenceData,
     editing: isEditing,
     interactive: !isPreview,
@@ -927,6 +929,7 @@ function StandaloneEntityList({
     <Button
       intent="add"
       variant="primary"
+      {...preloadFieldEditorsOnIntent(entity)}
       render={({ children, ...renderProps }) => (
         <Link
           path={parent ? childCreatePath(base, parent) : `${base}/new`}
@@ -983,7 +986,7 @@ function StandaloneEntityList({
                   entity={entity}
                   data={rawData}
                   fieldsToFilter={fieldsToShow}
-                  viewerRole={viewerRole}
+                  caller={caller}
                   activeCount={activeFilterCount}
                   disabled={isPreview}
                 />
@@ -1146,9 +1149,9 @@ function RowsEntityList({
 }: RowsListProps) {
   const navigate = useNavigate();
   const base = basePath ?? `/${entity.collection}`;
-  const viewerRole = useAuthSafe('userRole');
+  const caller = useCaller();
   const rows = useChildRows(entity, parent, {
-    viewerRole,
+    caller,
     ...(extend && { extend }),
   });
   const joined = rows.joined && editable;
@@ -1293,7 +1296,7 @@ function RowsEntityList({
             edit: cellEditFor(
               ext.entity,
               unprefixed,
-              viewerRole,
+              caller,
               referenceData,
               t,
               language
@@ -1314,7 +1317,7 @@ function RowsEntityList({
     ...entityColumns<ListRow>(entity, fieldsToShow, {
       t,
       language,
-      viewerRole,
+      caller,
       referenceData,
       editing: isEditing && rows.access.update,
       interactive: true,
@@ -1350,6 +1353,7 @@ function RowsEntityList({
     <Button
       intent="add"
       variant="primary"
+      {...preloadFieldEditorsOnIntent(entity)}
       render={({ children, ...renderProps }) => (
         <Link
           path={parent && parent.value !== null ? childCreatePath(base, { field: parent.field, value: parent.value }) : `${base}/new`}
@@ -1416,7 +1420,7 @@ function RowsEntityList({
                       entity={entity}
                       data={rows.items}
                       fieldsToFilter={fieldsToShow}
-                      viewerRole={viewerRole}
+                      caller={caller}
                       activeCount={activeFilterCount}
                     />
                   )}
@@ -1511,7 +1515,7 @@ function RowsEntityList({
         <Suspense fallback={null}>
           <ChildRowsPicker
             entity={linkEntity}
-            viewerRole={viewerRole}
+            caller={caller}
             excludedIds={linkedIds}
             onPick={(ids) =>
               rows.add(ids.map((id) => ({ [linkField]: id })))

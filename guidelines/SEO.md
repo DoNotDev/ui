@@ -330,7 +330,7 @@ defineEntity({
 Google's rule: robots.txt does not keep a page out of the index (a blocked URL linked elsewhere can still be indexed, without a description), and a `noindex` on a page robots.txt blocks is never read. So:
 
 - **robots.txt** (generated, Vite and Next) disallows non-page paths only: `Disallow: /api`, and on Vite `Disallow: /_shell` (the SPA shell's own URL, `/_shell` and `/_shell.html`; the pages the hosting rewrites to it keep their URL and stay crawlable, so the shell carries no robots tag). Every page is crawlable, auth-only pages included. AI crawler groups (`appConfig.seo.aiCrawlers`) are separate. `appConfig.seo.robotsTxtLines` (array of single-line strings) is appended as written at the end: ownership keys a search engine reads from robots.txt, e.g. Daum's `#DaumWebMasterTool:<key>:<id>` (webmaster.daum.net); a line break inside an entry fails the build.
-- **Auth-only pages** (PageMeta `auth`): `<meta name="robots" content="noindex">` by default, from AutoMetaTags: in the server HTML on Next, in the browser on Vite (the Vite prerender skips auth pages). Out of the sitemap and llms.txt.
+- **Auth-only pages** (PageMeta `auth` that guards the page: `true`, `required: true`, a `role` or a `tier`; `{ required: false }` alone is public, see PAGES): `<meta name="robots" content="noindex">` by default, from AutoMetaTags: in the server HTML on Next, in the browser on Vite (the Vite prerender skips auth pages). Out of the sitemap and llms.txt.
 - **Opt back in:** `seo: { noindex: false }` (the page stays out of the sitemap). `seo: { noindex: true }` on any page: `noindex, nofollow`, out of the sitemap and llms.txt.
 - **Next routes with server metadata** (entity pages, a page's own `generateMetadata`, blog posts): that metadata owns `robots`. `getMetadataForPath` (`@donotdev/core/next`) applies the same rule (`{ index: false }` on auth-only pages).
 
@@ -341,7 +341,7 @@ Google's rule: robots.txt does not keep a page out of the index (a blocked URL l
 Both list the same pages, generated from `src/pages` - no app code:
 
 - **In:** public static routes, plus one URL per public record (`status` not in `HIDDEN_STATUSES`: any status except `draft`/`deleted`) of each single-param route whose page declares its entity (`/produits/:slug`, `entity: productEntity` → collection `products`). Never a `:param` template.
-- **Out:** `auth.required` routes, `seo: { noindex: true }` routes, error routes (`/404`, `/not-found`, `/500`, `/error`) and catch-all routes (`/docs/*`: no URL list to expand them from).
+- **Out:** auth-only routes (same rule as above), `seo: { noindex: true }` routes, error routes (`/404`, `/not-found`, `/500`, `/error`) and catch-all routes (`/docs/*`: no URL list to expand them from).
 - **RSS:** `<link rel="alternate" type="application/rss+xml">` to `/rss.xml` is in the head only when the app has blog posts (`src/content/blog/*_en.md`), the condition under which the feed is generated (`routes.manifest.hasBlogFeed`).
 - **URLs:** absolute, from `seo.baseUrl` or `NEXT_PUBLIC_APP_URL` / `VITE_APP_URL`. **Deploy vs local build.** A deploy build (`dndev deploy`, which sets `DNDEV_DEPLOY=1`; a Vercel build, `VERCEL=1`; CI, `CI` set and not `false`) fails on a missing or local URL. A local build never fails because of the URL: it publishes the URL it has, localhost included, with one warning line. Without a usable URL, a local Vite build skips what needs one (sitemap.xml, llms.txt, robots.txt, rss.xml, canonical URLs, record pages: one warning line), and a local Next build uses `http://localhost:$PORT` (`next start`'s port, 3000 by default; `isDeployBuild` / `publishedBaseUrl` in core `config/utils/SEOGenerator.js`).
 - **llms.txt labels (app default language):** page = its own title, without ` | SiteName` (`routeTitle` `pageTitle`, the Priority Chain's: `seo.title`, else the namespace `title`; a page without a `namespace`: its `seo.title` only); without one, its full title (`seo.fullTitle`, i18n `meta.fullTitle`), else the site name. A page without a title is listed under the site name on Vite and Next alike, never fails the build nor drops llms.txt; page description = `seo.description` → namespace `description`; entity record = `deriveEntitySeo` title/description (same as the entity page metadata), the site name for a record without a title (its page's title then); entity section = `namePlural` of its `entity-*` translations.
@@ -373,6 +373,17 @@ The build publishes what crawlers read (robots.txt, sitemap.xml, metadata); it d
 
 ---
 
+## Lighthouse of the Live Site: `dndev stats`
+
+`dndev stats <app>` audits the deployed site with Lighthouse, mobile and desktop, and lists what to fix: one entry per failing audit (performance, accessibility, best practices, SEO), merged across pages, with the pages it fails on, the elements concerned (page, selector, snippet or URL) and the savings when Lighthouse gives them. Page metrics (LCP, CLS, TBT…) are not listed as issues: they show in the four scores per page, a short summary. Full reports are kept out of git (`docs/lighthouse/.gitignore`); `issues.json` can be committed as a dated history.
+
+- **Pages**: the URLs of the live `sitemap.xml`: your public, indexable pages. Multilingual Next apps: every page in every language. A page with a parameter (`/produits/:slug`, one URL per record) is audited once per language, on its first URL. Run it after a deploy: with no sitemap, or an empty one, it fails and tells you. `--pages /,/about` audits exactly these paths instead, without the sitemap.
+- **URL**: `NEXT_PUBLIC_APP_URL` (Next) or `VITE_APP_URL` (Vite) of the app's `.env.production`, else its `.env`. `--url <url>` audits another site, e.g. the UAT one.
+- **Reports**: `docs/lighthouse/<date>/<app>/`: one JSON per page and form, plus `issues.json` (the list to fix). `--json` prints it.
+- Needs Chrome installed on the machine; Lighthouse is fetched on the fly, nothing is added to the project.
+
+---
+
 ## Checklist
 
 - [ ] Set `namespace` in PageMeta for i18n-driven SEO
@@ -381,6 +392,7 @@ The build publishes what crawlers read (robots.txt, sitemap.xml, metadata); it d
 - [ ] Entity pages (Next and Vite): nothing to add; set PageMeta `seo.type` (`product`, `article`) and the entity's `seo` option when the card text is not the right title. Vite: the public reader's env at build (see Entity pages (Vite))
 - [ ] Other dynamic pages (Next): export `generateMetadata` from a server page module
 - [ ] Verify meta tags: View Source or browser DevTools
+- [ ] After a deploy (the live `sitemap.xml` lists the pages audited): `dndev stats <app>`, fix the audits it lists (Lighthouse of the Live Site)
 - [ ] After the first production deploy: register with Google, Bing, Naver and Daum, submit the sitemap, send the IndexNow first submission (Go-Live: Register With Search Engines)
 
 ---

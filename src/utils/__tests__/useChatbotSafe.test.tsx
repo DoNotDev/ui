@@ -2,7 +2,6 @@
 // packages/ui/src/utils/__tests__/useChatbotSafe.test.tsx
 
 import { render, screen } from '@testing-library/react';
-import { renderToString } from 'react-dom/server';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '@donotdev/core';
@@ -52,7 +51,7 @@ describe('useChatbotSafe / ChatBot mount', () => {
     expect(real).toHaveBeenCalledWith('isAvailable');
   });
 
-  it('installed: the mount is the ai package\'s (launcher in the page, the bot loaded there on intent)', async () => {
+  it('installed: the mount is the ai package\'s ', async () => {
     vi.doMock('@donotdev/ai', () => ({
       useChatbot: () => null,
       ChatBotMount: () => <span>mount</span>,
@@ -61,15 +60,5 @@ describe('useChatbotSafe / ChatBot mount', () => {
     const withConfig = await configWrapper();
     render(withConfig({ ai: { chatbot: { bot: 'shop' } } }, <ChatBot />));
     expect(screen.getByText('mount')).toBeTruthy();
-  });
-
-  it('the server render of the real mount holds the launcher', async () => {
-    const { ChatBot } = await import('../useChatbotSafe');
-    const withConfig = await configWrapper();
-    const html = renderToString(withConfig({ ai: { chatbot: { bot: 'shop' } } }, <ChatBot />));
-    expect(html).toContain('dndev-floating-control');
-    expect(html).toContain('data-chatbot-launcher');
-    expect(html).toMatch(/<button[^>]*aria-label="[^"]+"/);
-    expect(renderToString(withConfig({}, <ChatBot />))).toBe('');
   });
 });

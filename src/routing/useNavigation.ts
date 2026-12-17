@@ -44,7 +44,7 @@ export interface NavigationItem extends NavigationRoute {
  * 1. `filterNavigationRoutes` (core): menu visibility (`hideFromMenu`), sign-in and role.
  *    Signed out, or signed in without a role, is `USER_ROLES.GUEST`.
  * 2. `can.navigate` (the rule AuthGuard uses) for what core cannot read: PageMeta
- *    `auth.tier` and `auth.validate`. Only those two keys are passed: sign-in and role
+ *    `auth.tier` and a hand-written route's `auth.validate`. Only those two keys are passed: sign-in and role
  *    are already decided in step 1 (`can.navigate` does not treat a signed-out visitor
  *    as the guest role, so passing `role` would hide guest pages).
  *
@@ -90,7 +90,7 @@ export function useNavigableRoutes(): NavigationRoute[] {
  * Use this for UI menus, sidebars, and navigation components that should
  * only show routes the user can access: menu visibility, sign-in and role
  * (`filterNavigationRoutes`), then the page's full access rule (`can.navigate`,
- * the one AuthGuard uses), which adds PageMeta `auth.tier` and `auth.validate`.
+ * the one AuthGuard uses), which adds PageMeta `auth.tier` and a hand-written route's `auth.validate`.
  * Labels are each page's `<namespace>:title` in the UI language: the hook loads the
  * routes' page namespaces (a build loads them lazily), so menus and the 404 suggestions
  * never fall back to the file-derived English names.

@@ -184,7 +184,7 @@ export function RedirectOverlay() {
     setShowCancelButton,
   ]);
 
-  // Handle browser back button (popstate)
+  // Handle browser back button: popstate, or this page restored from the browser's memory
   useEffect(() => {
     if (!isOpen) return;
 
@@ -193,8 +193,16 @@ export function RedirectOverlay() {
       hideRedirectOverlay();
     };
 
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) hideRedirectOverlay();
+    };
+
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
   }, [isOpen, hideRedirectOverlay]);
 
   // Handle tab visibility change

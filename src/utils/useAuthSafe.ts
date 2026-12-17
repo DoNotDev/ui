@@ -8,7 +8,7 @@
  *
  * ## CRITICAL: DO NOT USE DYNAMIC IMPORTS
  *
- * This file MUST use sync `import * as authModule from '@donotdev/auth'`
+ * This file MUST use a sync NAMED import `import { useAuth } from '@donotdev/auth'`
  * at module level. DO NOT refactor to use async `import('@donotdev/auth').then(...)`.
  *
  * ### Why sync import is required:
@@ -25,9 +25,14 @@
  *    the consuming app doesn't have them as dependencies. This causes the
  *    real hook to activate unexpectedly → Rules of Hooks violation.
  *
- * 4. **Decision is immutable**: With sync import, `authModule?.useAuth` is
- *    evaluated ONCE at module load. It's either the real hook or undefined.
+ * 4. **Decision is immutable**: With sync import, `useAuth` is
+ *    read ONCE at module load. It's either the real hook or undefined.
  *    This never changes during the app lifecycle.
+ *
+ * 5. **Named, never namespace**: `import * as m` + `m?.useAuth` keeps the whole auth
+ *    barrel (react-hook-form included) in every first load; named imports let the
+ *    bundler drop what is unused. For a missing auth, Vite resolves a stand-in
+ *    exporting these names as `undefined` (`config/utils/optionalStandIns.js`).
  *
  * @see docs/development/GRACEFUL_DEGRADATION.md
  * @version 0.1.0
@@ -35,17 +40,17 @@
  * @author AMBROISE PARK Consulting
  */
 
-import * as authModule from '@donotdev/auth';
+import { useAuth } from '@donotdev/auth';
 import type { AuthAPI } from '@donotdev/core';
 import { DEGRADED_AUTH_API } from '@donotdev/core';
 
-// Sync import - bundler aliases to empty module if not installed
+// Sync named import - bundler resolves a missing package to undefined names
 // Decision made ONCE at module load time, never changes
 
 // Extract useAuth if available (undefined if package not installed/aliased)
 const realUseAuth:
   | (<K extends keyof AuthAPI>(key: K) => AuthAPI[K])
-  | undefined = authModule?.useAuth;
+  | undefined = useAuth;
 
 /**
  * Stub that returns degraded auth values.
@@ -83,9 +88,5 @@ export function useAuthSafe<K extends keyof AuthAPI>(key: K): AuthAPI[K] {
  */
 export const isAuthAvailable = typeof realUseAuth === 'function';
 
-/**
- * PasswordResetCallback - auto-overlay for password reset flow.
- * Renders nothing if @donotdev/auth not installed or no reset in progress.
- */
-export const PasswordResetCallback =
-  authModule?.PasswordResetCallback ?? (() => null);
+// The reset overlay: its own module (PasswordResetCallbackSafe.ts), one import per module of an optional package.
+export { PasswordResetCallback } from './PasswordResetCallbackSafe';

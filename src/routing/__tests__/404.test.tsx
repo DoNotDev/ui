@@ -18,7 +18,9 @@ const state = vi.hoisted(() => ({
 vi.mock('../../../../core/i18n/src/instance.vite', () => ({
   getI18nInstance: () => state.instance,
 }));
-vi.mock('../../../../core/i18n/src/utils/config', () => ({
+// The real config accessors (no generated config: no lazy namespace to load), dndev eager
+vi.mock('../../../../core/i18n/src/utils/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../core/i18n/src/utils/config')>()),
   getEagerNamespaces: () => ['dndev'],
 }));
 // Exercise the real SSR-aware framework hook and real i18next nested references.

@@ -28,7 +28,7 @@ const state = vi.hoisted(() => ({
   /** The rows' read error (null: read) */
   readError: null as Error | null,
   filterKeys: [] as string[],
-  filtersProps: [] as Array<{ viewerRole?: string; filterKey?: string }>,
+  filtersProps: [] as Array<{ caller?: { role: string }; filterKey?: string }>,
   changes: {} as Record<string, Record<string, unknown>>,
   pendingCount: 0,
   rows: {
@@ -64,7 +64,7 @@ vi.mock('../../../routing', () => ({
   useNavigate: () => vi.fn(),
 }));
 vi.mock('../../../utils/useAuthSafe', () => ({
-  useAuthSafe: () => 'admin',
+  useAuthSafe: (key: string) => (key === 'userRole' ? 'admin' : key === 'userTier' ? 'free' : null),
 }));
 vi.mock('../../crudImports', () => ({
   isCrudModuleAvailable: true,
@@ -87,13 +87,14 @@ vi.mock('../../crudImports', () => ({
       effectiveMode: 'client',
     };
   },
-  EntityFilters: (props: { viewerRole?: string; filterKey?: string }) => {
+  EntityFilters: (props: { caller?: { role: string }; filterKey?: string }) => {
     state.filtersProps.push(props);
     return <div data-testid="filters" />;
   },
   applyFilters: <T,>(items: T[]) => items,
   applySearch: <T,>(items: T[]) => items,
   useJoinedForm: () => state.joinedForm,
+  preloadFieldEditorsOnIntent: () => ({}),
   useChildRows: () => ({
     items: LINES.map((row) => ({ ...row, ...state.changes[row.id] })),
     base: LINES,
@@ -266,7 +267,7 @@ describe('EntityList picker rules', () => {
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByText('Serum')).toBeTruthy());
     expect(within(dialog).queryByText('Gone')).toBeNull();
-    expect(state.filtersProps.at(-1)).toMatchObject({ viewerRole: 'admin', filterKey: 'jl_products#picker' });
+    expect(state.filtersProps.at(-1)).toMatchObject({ caller: { role: 'admin' }, filterKey: 'jl_products#picker' });
     expect(state.filterKeys).toContain('jl_products#picker');
     expect(state.filterKeys).not.toContain('jl_products');
     expect(within(dialog).getByPlaceholderText('actions.searchPlaceholder')).toBeTruthy();

@@ -106,10 +106,6 @@ export const meta: PageMeta = {
   auth: { required: true },                // Explicit: auth required
   auth: { required: true, role: 'admin' }, // Role-based access
   auth: { required: true, tier: 'pro' },   // Tier-based access
-  auth: {
-    required: true,
-    validate: (role, tier) => role === 'admin' && tier === 'pro'
-  },                                       // Custom validation
 
   // Signed-in visitors go elsewhere (e.g. landing → catalogue)
   signedInRedirect: '/catalogue',          // Next + Supabase cookie: proxy redirects (verified session) before render; else client replace
@@ -118,6 +114,8 @@ export const meta: PageMeta = {
   parent: '/catalogue',                    // Breadcrumbs, BreadcrumbList JSON-LD, forms' parent path (ROUTING guideline)
 };
 ```
+
+**Public or guarded.** A page is guarded when `auth` is `true`, or sets `required: true`, a `role` or a `tier`: it renders behind the auth guard, is noindex and stays out of the sitemap, llms.txt and the prerender. Anything else (`false`, no `auth`, `{}`, `{ required: false }`) is public. A `role` or `tier` guards even with `required: false`.
 
 **`signedInRedirect`** sends signed-in visitors of the page to an app path. With a server-readable session (Next + Supabase `createBrowserClient`) the generated proxy verifies (and refreshes) the session, then redirects before render, so the page never flashes; an expired session whose refresh fails counts as signed out (see AUTH guideline, generated proxy); every app also wraps the page in `SignedInRedirect`, which navigates once the user is known (sign-in on the page, unreadable cookie). A pending return-to (`?returnTo=` or the saved `dndev.auth.returnTo`) skips it. The path must start with `/` and differ from the page's own path (build error otherwise).
 
@@ -184,7 +182,7 @@ import { useCrud } from '@donotdev/crud';
 - **Server components (Next only):** `@donotdev/core/rsc` (`useTranslation`, `setRequestLanguage`; see core `I18N.md`), `@donotdev/components/rsc`, `@donotdev/ui/rsc`. They resolve only in React Server Components (`react-server` condition); importing them anywhere else fails the build.
 - **Config:** `@donotdev/core/vite`, `@donotdev/core/next`, `@donotdev/core/functions`
 
-**`@donotdev/components/rsc` / `@donotdev/ui/rsc`** export the same names as the package root. Presentational components (Stack, Text, Grid, Button…) render on the server. Interactive ones (hooks, Radix, context, event handlers, browser APIs: Card, Dialog, PageContainer…) carry their own `'use client'` and render as client islands. Calling one of their hooks or helpers from a server component throws. The package roots (`@donotdev/components`, `@donotdev/ui`) are unchanged: client barrels everywhere, including server files. Nothing imports the `/rsc` entries yet, so apps render exactly as before until a later phase adopts them. Vite never uses them.
+**`@donotdev/components/rsc` / `@donotdev/ui/rsc`** export the same names as the package root. Presentational components (Stack, Text, Grid, Button…) render on the server. Interactive ones (hooks, Radix, context, event handlers, browser APIs: Card, Dialog, PageContainer…) carry their own `'use client'` and render as client islands. Calling one of their hooks or helpers from a server component throws. Server files import the `/rsc` entries, never the package roots (LAYOUTS.md, server frame). Vite never uses them.
 - **Functions:** `@donotdev/functions/firebase`, `@donotdev/functions/vercel`, `@donotdev/functions/supabase`
 
 ---

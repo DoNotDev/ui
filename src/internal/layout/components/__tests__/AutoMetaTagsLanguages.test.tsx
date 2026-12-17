@@ -21,12 +21,15 @@ vi.mock('@donotdev/core', async () => {
   );
   // The route matcher AutoMetaTags shares with crud
   const routeMatch = await import('../../../../../../core/utils/src/common/routeMatch');
+  // The public-or-guarded rule of the robots tag (shared with the sitemap)
+  const pageAuth = await import('../../../../../../core/utils/src/common/pageAuth');
   return {
     ...languagePath,
     // Next: one URL per language with 2+ languages
     hasLanguageUrls: languagePath.isMultilingual,
     ...headTags,
     ...routeMatch,
+    ...pageAuth,
     getLanguageRouting: () => page.routing,
     isNextJs: () => true,
     // No record shown (layout store routeRecordLabel)

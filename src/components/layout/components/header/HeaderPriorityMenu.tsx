@@ -100,7 +100,18 @@ const ITEMS_ROW: CSSProperties = {
   alignContent: 'flex-start',
 };
 
-const ITEM: CSSProperties = { blockSize: '100%' };
+/**
+ * The space between controls belongs to the control after it, never to a container `gap`: a flex
+ * gap is kept around an empty box, so on a phone the empty items row left two gaps between
+ * `pinned` and the burger (owner 2026-12-12). An item in the row and the burger each bring their
+ * own leading gap; an empty row brings nothing. The fit counts the same `--gap-sm` per item, read
+ * from the measuring copy's `tight` gap.
+ */
+const LEADING_GAP = 'var(--gap-sm)';
+
+const ITEM: CSSProperties = { blockSize: '100%', marginInlineStart: LEADING_GAP };
+
+const BURGER: CSSProperties = { marginInlineStart: LEADING_GAP };
 
 /**
  * `pinned` and the burger keep their own width, whatever the room: only the items row shrinks.
@@ -113,14 +124,9 @@ const FIXED = 'none';
 
 /**
  * Empty first item of the row: a flex line always keeps its first item, even when it does not
- * fit, so item #1 would stay half visible. The spacer takes that place; its negative end margin
- * cancels the `tight` gap (`--gap-sm`) after it so it costs no width.
+ * fit, so item #1 would stay half visible. The spacer takes that place and costs no width.
  */
-const SPACER: CSSProperties = {
-  flex: '0 0 0',
-  blockSize: '100%',
-  marginInlineEnd: 'calc(var(--gap-sm) * -1)',
-};
+const SPACER: CSSProperties = { flex: '0 0 0', blockSize: '100%' };
 
 /**
  * HeaderPriorityMenu - header controls that move into a burger one by one (Priority+)
@@ -187,7 +193,8 @@ export function HeaderPriorityMenu({
     if (!bar || !ghost || !lead || !burgerGhost) return;
 
     const fit = () => {
-      const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+      // Each control's leading gap (LEADING_GAP): the measuring copy keeps it as its `tight` gap.
+      const gap = parseFloat(getComputedStyle(ghost).columnGap) || 0;
       const base =
         bar.getBoundingClientRect().width -
         lead.getBoundingClientRect().width -
@@ -262,7 +269,7 @@ export function HeaderPriorityMenu({
       direction="row"
       align="center"
       justify="end"
-      gap="tight"
+      gap="none"
       flex="1"
       className="dndev-header-priority"
       style={BAR}
@@ -312,7 +319,7 @@ export function HeaderPriorityMenu({
         direction="row"
         align="center"
         justify="end"
-        gap="tight"
+        gap="none"
         wrap="wrap"
         width="fit"
         data-header-items=""
@@ -345,6 +352,7 @@ export function HeaderPriorityMenu({
           flex={FIXED}
           data-header-burger=""
           data-unmeasured={burgerUnmeasured || undefined}
+          style={BURGER}
         >
           <Popover
             open={open}

@@ -54,6 +54,19 @@ describe('HeaderPriorityMenu server markup', () => {
     expect((bar.children[4] as HTMLElement).style.flex).toBe('0 0 auto');
   });
 
+  // Owner 2026-12-12: on a phone no item fits; a flex gap around the empty row left two gaps
+  // between the cart and the burger. Each control brings its own leading gap, an empty row none.
+  it('spaces each control by its own leading gap, never by a container gap', () => {
+    const bar = row!.parentElement!;
+    const children = Array.from(row!.children) as HTMLElement[];
+    expect(bar.getAttribute('data-gap')).toBe('none');
+    expect(row!.getAttribute('data-gap')).toBe('none');
+    expect(children[0]!.style.marginInlineStart).toBe('');
+    expect(children[0]!.style.marginInlineEnd).toBe('');
+    for (const item of children.slice(1)) expect(item.style.marginInlineStart).toBe('var(--gap-sm)');
+    expect((bar.children[4] as HTMLElement).style.marginInlineStart).toBe('var(--gap-sm)');
+  });
+
   it('puts pinned before the row and the burger after it', () => {
     const bar = row!.parentElement!;
     const order = Array.from(bar.children).map((c) => c.textContent);

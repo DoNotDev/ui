@@ -28,15 +28,12 @@
 
   /* Layout-specific horizontal padding (for breadcrumbs, full-width components) */
   /* PageContainer uses density system for spacing and typography */
-  --content-padding: var(--gap-md);
-  /* Controlled by density system - minimal horizontal padding for layout elements */
+  --content-padding: var(--gap-inline-md);
+  /* Page side margin: follows the screen width (variables.css, --gap-inline-*) */
 
   /* Component-specific sizing (derived from layout dimensions) */
   --header-icon-size: calc(var(--header-height) - 2rem);
   --header-logo-max-height: calc(var(--header-height) - 1rem);
-  /* Inline inset of the expanded sidebar's zones from the window edge and the resize handle */
-  --sidebar-edge-padding: var(--gap-sm);
-  --sidebar-edge-padding-collapsed: 0.5rem;
   --sidebar-resize-handle-width: 6px;
 
   /* Content width - max constraint only, grid handles sidebar space */
@@ -589,16 +586,10 @@ aside[role='navigation'].sidebar[data-dragging='true']
   }
 }
 
-/* Expanded sidebar: its zones inset from the window edge and the resize handle. Collapsed
-   (icons only, 48px wide): no inset. */
-aside[role='navigation'].sidebar:not([data-collapsed='true'])
-  :is(.sidebar-top, .sidebar-content, .sidebar-bottom) {
-  padding-inline: var(--sidebar-edge-padding);
-}
-
-/* Plain text in the sidebar menu (group labels, notes) starts where the menu rows' icons do:
-   the rows' own inline padding */
-.sidebar-content .dndev-text:not(.dndev-interactive .dndev-text) {
+/* Plain text in the sidebar zones and the phone menu sheet (group labels, notes) starts where
+   the rows' icons do: the rows' own inline padding (the containers have none) */
+:is(.sidebar-top, .sidebar-content, .sidebar-bottom, .merged-bar-sheet-content)
+  .dndev-text:not(.dndev-interactive .dndev-text) {
   padding-inline: var(--gap-sm);
 }
 
@@ -621,11 +612,32 @@ aside[role='navigation'].sidebar:not([data-collapsed='true'])
    CSS, so the alignment is :where()-scoped (one class): a component rule of two classes
    still wins over it, as it did when this rule sat in components patterns.css (e.g. the
    Accordion trigger's space-between). */
-.sidebar-top .dndev-interactive,
-.sidebar-content .dndev-interactive,
-.sidebar-bottom .dndev-interactive {
+:is(.sidebar-top, .sidebar-content, .sidebar-bottom) .dndev-interactive {
   width: 100%;
   min-width: 0;
+}
+
+/* Sidebar and phone menu sheet rows run edge to edge, square (owner 2026-12-13: the whole
+   sidebar is clickable, so a row's hover fills its full width, from the window edge to the
+   resize handle or the sheet's edge, and the current-page bar sits flush). The zones and the
+   sheet body (Sheet `bleed`) have no inline inset; the rows' own inline padding places their
+   icons. A segmented control (ToggleGroup) keeps its rounded items inside its rounded track
+   (excluded at zero specificity). */
+:is(.sidebar-top, .sidebar-content, .sidebar-bottom, .merged-bar-sheet-content)
+  .dndev-interactive:where(:not(.dndev-toggle-group *)) {
+  border-radius: 0;
+}
+
+/* Their containers clip inline (the sidebar's overflow-x, the sheet body's), so an outer focus
+   ring would lose its sides at the edges: the ring is drawn inside the control, same 3px
+   solid --ring (WCAG 2.4.13 AAA), and the outer halo is dropped (a transparent shadow, not
+   `none`: the token sits in comma lists) */
+.sidebar-top,
+.sidebar-content,
+.sidebar-bottom,
+.merged-bar-sheet-content {
+  --shadow-focus: var(--shadow-focus-inset);
+  --shadow-interactive: 0 0 #0000;
 }
 
 .merged-bar-sheet-content .dndev-interactive {
@@ -958,7 +970,8 @@ footer[role='contentinfo']:not([data-custom]) a:not(.dndev-interactive):hover {
 }
 
 .merged-bar-sheet-content {
-  padding: var(--gap-md);
+  /* Block only: the rows run edge to edge (the sheet body bleeds, Sheet `bleed`) */
+  padding-block: var(--gap-md);
   height: 100%;
 }
 
@@ -1328,8 +1341,8 @@ main[role='main'] > footer[role='contentinfo'] {
   /* Default: centered */
   margin-inline-start: auto;
   margin-inline-end: auto;
-  /* Always have padding to prevent edge touching */
-  padding-inline: var(--gap-md);
+  /* Always have padding to prevent edge touching: the page side margin */
+  padding-inline: var(--gap-inline-md);
 
   /* Disable centering when explicitly set to false */
   &[data-centered='false'] {

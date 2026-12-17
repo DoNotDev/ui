@@ -558,7 +558,7 @@ const clientReferences: Plugin = {
   },
 };
 
-/** i18n config the server translation reads (shape of the generated module). */
+/** i18n config the server translation reads (shape of the generated modules). */
 const I18N_CONFIG = {
   languages: ['en', 'fr'],
   fallback: 'en',
@@ -612,7 +612,12 @@ import { Stack, Text, Card } from '@donotdev/components/rsc';
 import { FooterCopyright, FooterLegalLinks, PageContainer } from '@donotdev/ui/rsc';
 import { setRequestLanguage, useTranslation } from '@donotdev/core/rsc';
 
-globalThis._DNDEV_CONFIG_ = { i18n: ${JSON.stringify(I18N_CONFIG)} };
+// As an app's generated layouts load them: the i18n config (dndev-config-i18n.js) and
+// every translation for the server render (dndev-config-i18n-server.js)
+globalThis._DNDEV_CONFIG_ = {
+  i18n: ${JSON.stringify(I18N_CONFIG)},
+  i18nServerContent: ${JSON.stringify(I18N_CONFIG.content)},
+};
 
 function Greeting() {
   const { t } = useTranslation('demo');

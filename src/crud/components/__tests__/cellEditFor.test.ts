@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { cellEditEntity } from '@dndev/test-entities';
 
 import { cellEditFor } from '../cellEditFor';
+import { callerAs } from '../../../__tests__/fixtures/callers';
 
 const t = (key: string) => `t(${key})`;
 /** The cell edit of one field of the shared `cellEditEntity` (one field per case). */
@@ -13,7 +14,7 @@ const edit = (
   role = 'admin',
   refs: Record<string, Record<string, string>> = {},
   language = 'en'
-) => cellEditFor(cellEditEntity, name, role, refs, t, language);
+) => cellEditFor(cellEditEntity, name, callerAs(role), refs, t, language);
 
 // The app's time zone (i18n.timeZone): date-time editors carry it
 const previousConfig = globalThis._DNDEV_CONFIG_;
@@ -95,7 +96,7 @@ describe('cellEditFor', () => {
   });
 
   it('throws for a field the entity does not have', () => {
-    expect(() => cellEditFor(cellEditEntity, 'missing', 'admin', {}, t, 'en')).toThrow(
+    expect(() => cellEditFor(cellEditEntity, 'missing', callerAs('admin'), {}, t, 'en')).toThrow(
       /no field "missing"/
     );
   });

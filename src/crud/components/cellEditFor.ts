@@ -13,7 +13,7 @@
 
 import type { TableCellEdit } from '@donotdev/components';
 import { describeEntity, getAppTimeZone } from '@donotdev/core';
-import type { AnyEntity } from '@donotdev/core';
+import type { AnyEntity, Caller } from '@donotdev/core';
 
 import { translateLabel } from '../crudImports';
 
@@ -28,10 +28,11 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 /**
  * Cell editor of a list field, or `undefined` when the field is not edited in
- * the table (type without a cell editor, or not editable by the viewer).
- * Editability is the form's (`editableFor(viewerRole, 'edit')`): generated,
- * computed, `editable: false`, create-only, role-denied and technical fields stay
- * read-only. References (any field type with `validation.reference`, descriptor
+ * the table (type without a cell editor, or not editable by the caller).
+ * Editability is the form's (`editableFor(caller, 'edit')`): generated,
+ * computed, `editable: false`, create-only, denied and technical fields stay
+ * read-only; a field edited by an owner or tenant rule too (a column has no row: the
+ * record form edits it). References (any field type with `validation.reference`, descriptor
  * `value.kind === 'ref'`) list the referenced records by their resolved label
  * (`useReferenceResolver`), sorted in the UI language; a reference whose collection is
  * not resolved yet stays read-only. `date` fields get the `date` editor (DatePicker,
@@ -41,7 +42,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
  *
  * @param entity - Entity owning the field (the extension entity for an extension column)
  * @param name - Field name in `entity.fields` (unprefixed)
- * @param viewerRole - Viewer's role
+ * @param caller - Who edits (`useCaller()`)
  * @param referenceData - Resolved reference labels by collection
  * @param t - Translator for option labels
  * @param language - UI language (i18next `language`): the order of reference options
@@ -51,9 +52,9 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
  *
  * @example
  * ```ts
- * cellEditFor(productEntity, 'price', 'admin', {}, t, 'fr');
+ * cellEditFor(productEntity, 'price', caller, {}, t, 'fr');
  * // { type: 'number' }
- * cellEditFor(campaignEntity, 'startsAt', 'admin', {}, t, 'fr');
+ * cellEditFor(campaignEntity, 'startsAt', caller, {}, t, 'fr');
  * // { type: 'datetime', timeZone: 'Europe/Paris' }
  * ```
  *
@@ -63,7 +64,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 export function cellEditFor(
   entity: AnyEntity,
   name: string,
-  viewerRole: string,
+  caller: Caller,
   referenceData: Record<string, Record<string, string>>,
   t: Translate,
   language: string
@@ -73,7 +74,7 @@ export function cellEditFor(
   if (!field || !descriptor) {
     throw new Error(`cellEditFor: entity "${entity.name}" has no field "${name}".`);
   }
-  if (!descriptor.editableFor(viewerRole, 'edit')) return undefined;
+  if (!descriptor.editableFor(caller, 'edit')) return undefined;
   const { value } = descriptor;
   if (value.kind === 'ref' && value.ref !== undefined) {
     const labels = referenceData[value.ref];

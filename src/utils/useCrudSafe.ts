@@ -9,8 +9,12 @@
  *
  * ## CRITICAL: DO NOT USE DYNAMIC IMPORTS
  *
- * This file MUST use sync `import * as crudModule from '@donotdev/crud'`
- * at module level. DO NOT refactor to use async `import('@donotdev/crud').then(...)`.
+ * This file MUST use a sync NAMED import `import { useCrud } from '@donotdev/crud'`
+ * at module level (never `import * as crudModule`: a namespace import keeps the whole
+ * crud barrel, field editors included, in every page's first load). DO NOT refactor to
+ * use async `import('@donotdev/crud').then(...)`. Every name imported from crud must be
+ * in `OPTIONAL_STAND_INS['@donotdev/crud']` (packages/core/config/utils/optionalStandIns.js): the Vite stand-in
+ * used when crud is not installed exports exactly those names as `undefined`.
  *
  * ### Why sync import is required:
  *
@@ -26,19 +30,19 @@
  *    the consuming app doesn't have them as dependencies. This causes the
  *    real hook to activate unexpectedly → Rules of Hooks violation.
  *
- * 4. **Decision is immutable**: With sync import, `crudModule?.useCrud`
- *    is evaluated ONCE at module load. It's either the real hook or undefined.
+ * 4. **Decision is immutable**: With sync import, `useCrud`
+ *    is read ONCE at module load. It's either the real hook or undefined.
  *    This never changes during the app lifecycle.
  *
  * @see docs/development/GRACEFUL_DEGRADATION.md
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.0.1
  * @author AMBROISE PARK Consulting
  */
 
 import { DEGRADED_CRUD_API } from '@donotdev/core';
 import type { CrudAPI, dndevSchema, Entity } from '@donotdev/core';
-import * as crudModule from '@donotdev/crud';
+import { useCrud } from '@donotdev/crud';
 
 interface UseCrudSafeOptions<T> {
   schema?: dndevSchema<T>;
@@ -53,7 +57,7 @@ const realUseCrud:
       entityOrCollection: Entity | string,
       options?: UseCrudSafeOptions<T>
     ) => CrudAPI<T>)
-  | undefined = crudModule?.useCrud;
+  | undefined = useCrud;
 
 /**
  * Stub that returns degraded CRUD values.

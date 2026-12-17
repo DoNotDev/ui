@@ -25,12 +25,15 @@ vi.mock('@donotdev/core', async () => {
   );
   // The route matcher AutoMetaTags shares with crud
   const routeMatch = await import('../../../../../../core/utils/src/common/routeMatch');
+  // The public-or-guarded rule of the robots tag (shared with the sitemap)
+  const pageAuth = await import('../../../../../../core/utils/src/common/pageAuth');
   return {
     ...languagePath,
     // Next: one URL per language with 2+ languages
     hasLanguageUrls: languagePath.isMultilingual,
     ...headTags,
     ...routeMatch,
+    ...pageAuth,
     getLanguageRouting: () => ({ languages: ['fr'], defaultLanguage: 'fr' }),
     useLayout: (key: string) => (key === 'routeRecordLabel' ? page.recordLabel : undefined),
     useTranslation: () => ({ t: () => '' }),
@@ -140,6 +143,22 @@ describe('AutoMetaTags: robots', () => {
 
   it('public pages carry no robots tag', () => {
     expect(robotsAt('/')).toBeUndefined();
+  });
+
+  // One rule for public or guarded (core pageAuth.ts), as the sitemap and the server
+  // metadata: `{ required: false }` alone is public, a role or tier guards.
+  it.each([
+    ['true', true, 'noindex'],
+    ['false', false, undefined],
+    ['undefined', undefined, undefined],
+    ['{}', {}, undefined],
+    ['{ required: false }', { required: false }, undefined],
+    ['{ required: true }', { required: true }, 'noindex'],
+    ['{ required: false, role }', { required: false, role: 'admin' }, 'noindex'],
+    ['{ tier }', { tier: 'pro' }, 'noindex'],
+  ])('auth %s', (_, auth, robots) => {
+    page.mapping = [{ path: '/compte', meta: {}, auth }];
+    expect(robotsAt('/compte')).toBe(robots);
   });
 });
 

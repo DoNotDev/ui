@@ -12,6 +12,8 @@
 export { EntityDisplayRenderer } from './EntityDisplayRenderer';
 export { EntityList } from './EntityList';
 export { EntityCardList } from './EntityCardList';
+export { CrudLoadError } from './CrudLoadError';
+export type { CrudLoadErrorProps } from './CrudLoadError';
 export { EntityFormRenderer } from './EntityFormRenderer';
 export { EntityRecommendations } from './EntityRecommendations';
 export { EntityWorkflow } from './EntityWorkflow';

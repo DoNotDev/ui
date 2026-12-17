@@ -28,7 +28,7 @@ import {
 } from '@donotdev/components';
 import type { TableColumn } from '@donotdev/components';
 import { fieldColumnTitle, statusCan, useTranslation } from '@donotdev/core';
-import type { AnyEntity } from '@donotdev/core';
+import type { AnyEntity, Caller } from '@donotdev/core';
 
 import {
   EntityFilters,
@@ -49,8 +49,8 @@ export interface ChildRowsPickerProps {
   entity: AnyEntity;
   /** Records already linked (not offered) */
   excludedIds: ReadonlySet<string>;
-  /** The viewer's role: which fields the filters offer (`visibility`) */
-  viewerRole: string;
+  /** Who picks (`useCaller()`): which fields the filters offer (`visibility`) */
+  caller: Caller;
   /** Called with the picked record ids */
   onPick: (ids: string[]) => void;
   /** Closes the dialog */
@@ -65,7 +65,7 @@ export interface ChildRowsPickerProps {
 export default function ChildRowsPicker({
   entity,
   excludedIds,
-  viewerRole,
+  caller,
   onPick,
   onClose,
 }: ChildRowsPickerProps) {
@@ -146,7 +146,7 @@ export default function ChildRowsPicker({
           entity={entity}
           data={candidates}
           fieldsToFilter={fields}
-          viewerRole={viewerRole}
+          caller={caller}
           filterKey={filterKey}
           hideSort
         />

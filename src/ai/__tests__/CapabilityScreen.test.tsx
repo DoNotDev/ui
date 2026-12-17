@@ -5,10 +5,14 @@
  * @fileoverview The generated capability screen over a fake transport
  * @description Gating by `list`, a paged list (« Load more » sends `startAfter`, rows appended),
  * a row's link opening the write screen with its fixed field, one idempotency key per press
- * (kept when no server answered), the server's issues as the form's error. The CRUD renderers
- * and the components are stubs: their own tests cover them.
+ * (kept when no server answered), the server's issues as the form's error, a completed write
+ * reading the screens again, a failed read as the CRUD load error with its retry (a failed « Load
+ * more » keeps the rows already read). Reads go
+ * through a real query client. The CRUD renderers and the components are stubs: their own tests
+ * cover them.
  */
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -81,7 +85,12 @@ vi.mock('@donotdev/components', () => {
     ),
     Text: Pass,
     Spinner: () => <p>loading</p>,
-    Alert: ({ title }: { title: string }) => <p>{`alert:${title}`}</p>,
+    Alert: ({ title, children }: { title: string; children?: ReactNode }) => (
+      <div>
+        <p>{`alert:${title}`}</p>
+        {children}
+      </div>
+    ),
     Button: ({ children, onClick }: { children?: ReactNode; onClick?: () => void }) => (
       <button onClick={onClick}>{children}</button>
     ),
@@ -147,10 +156,12 @@ const page = (rows: { reportId: string; text: string }[], lastVisible: string | 
 
 const renderScreen = () =>
   render(
-    <CapabilityScreens>
-      <CapabilityScreen name="reports" rowActions={[{ name: 'reportReply', fixed: ['reportId'] }]} />
-      <CapabilityScreen name="approvals" />
-    </CapabilityScreens>
+    <QueryClientProvider client={new QueryClient()}>
+      <CapabilityScreens>
+        <CapabilityScreen name="reports" rowActions={[{ name: 'reportReply', fixed: ['reportId'] }]} />
+        <CapabilityScreen name="approvals" />
+      </CapabilityScreens>
+    </QueryClientProvider>
   );
 
 beforeEach(() => {
@@ -176,6 +187,8 @@ describe('CapabilityScreen', () => {
     expect(fake.call).toHaveBeenCalledWith('reports', { contextId: 'ctx-1', language: 'en', arguments: {} }, undefined);
 
     fireEvent.click(screen.getByText('chatbotAdmin.more'));
+    // the rows read so far stay while the next page loads
+    expect(screen.getByText(/^row:.*r1/)).toBeTruthy();
     expect(await screen.findByText(/^row:.*r2/)).toBeTruthy();
     expect(screen.getByText(/^row:.*r1/)).toBeTruthy();
     expect(fake.call).toHaveBeenLastCalledWith(
@@ -184,7 +197,42 @@ describe('CapabilityScreen', () => {
       undefined
     );
     expect(screen.queryByText('chatbotAdmin.more')).toBeNull();
+    expect(fake.call).toHaveBeenCalledTimes(2);
   });
+
+  it('a failed read: the CRUD load error, its retry reads again', async () => {
+    fake.list.mockResolvedValue(listed([reports]));
+    // the query layer retries a failed read once before showing the error
+    fake.call.mockResolvedValue({ resultType: 'complete', isError: true, issues: [{ message: 'Down' }] });
+    renderScreen();
+    expect(await screen.findByText('alert:errors.fetchFailed', {}, { timeout: 4000 })).toBeTruthy();
+
+    fake.call.mockResolvedValue(page([{ reportId: 'r1', text: 'Broken' }], null));
+    fireEvent.click(screen.getByText('routeError.tryAgain'));
+    expect(await screen.findByText(/^row:.*r1/)).toBeTruthy();
+    expect(screen.queryByText('alert:errors.fetchFailed')).toBeNull();
+  }, 8000);
+
+  it('a failed « Load more »: the rows already read stay with the error, its retry reads the page again', async () => {
+    fake.list.mockResolvedValue(listed([reports]));
+    fake.call
+      .mockResolvedValueOnce(page([{ reportId: 'r1', text: 'Broken' }], 'r1'))
+      .mockResolvedValue({ resultType: 'complete', isError: true, issues: [{ message: 'Down' }] });
+    renderScreen();
+    expect(await screen.findByText(/^row:.*r1/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText('chatbotAdmin.more'));
+    expect(await screen.findByText('alert:errors.fetchFailed', {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByText(/^row:.*r1/)).toBeTruthy();
+    // no second « Load more » over a failed page: the retry reads it
+    expect(screen.queryByText('chatbotAdmin.more')).toBeNull();
+
+    fake.call.mockResolvedValue(page([{ reportId: 'r2', text: 'Late' }], null));
+    fireEvent.click(screen.getByText('routeError.tryAgain'));
+    expect(await screen.findByText(/^row:.*r2/)).toBeTruthy();
+    expect(screen.getByText(/^row:.*r1/)).toBeTruthy();
+    expect(screen.queryByText('alert:errors.fetchFailed')).toBeNull();
+  }, 8000);
 
   it('signed in: calls name no context (not chat turns); not configured: the notice', async () => {
     fake.user = { id: 'admin-1' };

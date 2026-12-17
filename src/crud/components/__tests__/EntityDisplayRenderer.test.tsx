@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DisplayThumbnail } from '../../../../../features/crud/src/components/DisplayThumbnail';
 import { formatValue } from '../../../../../features/crud/src/components/DisplayFieldRenderer';
+import { callerMay } from '../../../../../features/crud/src/utils/callerMay';
 import {
   translateFieldLabel,
   translateLabel,
@@ -43,7 +44,9 @@ vi.mock('../../../routing', () => ({
   ),
   useNavigate: () => vi.fn(),
 }));
-vi.mock('../../../utils/useAuthSafe', () => ({ useAuthSafe: () => role.current }));
+vi.mock('../../../utils/useAuthSafe', () => ({
+  useAuthSafe: (key: string) => (key === 'userRole' ? role.current : key === 'userTier' ? 'free' : null),
+}));
 vi.mock('../useRecordBreadcrumb', () => ({ useRecordBreadcrumb: () => {} }));
 vi.mock('../../crudImports', () => ({
   isCrudModuleAvailable: true,
@@ -62,6 +65,7 @@ vi.mock('../../crudImports', () => ({
   useReferenceResolver: () => ({
     suppliers: { 'sup-beiersdorf': 'Beiersdorf' },
   }),
+  callerMay,
 }));
 
 import { defineEntity } from '@donotdev/core';

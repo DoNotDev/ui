@@ -31,7 +31,14 @@ import {
   Stack,
   Spinner,
 } from '@donotdev/components';
-import { hasRoleAccess, useTranslation } from '@donotdev/core';
+import {
+  describeAudience,
+  describeEntity,
+  hasRoleAccess,
+  isFieldVisible,
+  normalizeVisibility,
+  useTranslation,
+} from '@donotdev/core';
 import type {
   AnyEntity,
   EntityFormRendererProps,
@@ -42,7 +49,7 @@ import type {
 import type { EntityFormState } from '@donotdev/crud';
 
 import { useNavigate } from '../../routing';
-import { useAuthSafe } from '../../utils/useAuthSafe';
+import { useCaller } from '../../utils/useCaller';
 import {
   isCrudModuleAvailable,
   DisplayFieldRenderer,
@@ -309,9 +316,10 @@ function EntityFormRendererCore<
 
   const navigate = useNavigate();
 
-  // Auto-detect role from auth; prop overrides (e.g. View-As preview)
-  const authRole = useAuthSafe('userRole');
-  const viewerRole = viewerRoleProp ?? authRole;
+  // The session's caller; `viewerRole` views as that role (e.g. View-As preview).
+  // UX only: the server enforces every rule for every caller.
+  const caller = useCaller(viewerRoleProp);
+  const viewerRole = caller.role;
 
   // Deterministic form ID: it also keys the auto-saved draft, so it must survive reloads.
   // Several forms of the same entity on one page pass their own formId.
@@ -393,7 +401,7 @@ function EntityFormRendererCore<
     formId,
     operation,
     defaultValues,
-    viewerRole,
+    caller,
     t: translate,
     loading,
     successPath,
@@ -493,7 +501,7 @@ function EntityFormRendererCore<
     const prefill = referencePrefillFromQuery(
       entity,
       new URLSearchParams(window.location.search),
-      viewerRole
+      caller
     );
     for (const [field, value] of Object.entries(prefill)) {
       // why: prefill keys are reference fields the form writes on create
@@ -503,7 +511,7 @@ function EntityFormRendererCore<
         value as PathValue<EntityState, Path<EntityState>>
       );
     }
-  }, [operation, entity, viewerRole, setValue]);
+  }, [operation, entity, caller, setValue]);
 
   // Technical fields the form does not write (ids, timestamps, owner ids such as
   // `userId`) are internal values, never shown in a form (S29c). A technical field
@@ -525,23 +533,20 @@ function EntityFormRendererCore<
     });
   }, [rawFields, onlyFields, entity]);
 
-  // Filter fields based on previewRole when visibility info is shown
+  // Filter fields based on previewRole when visibility info is shown: the caller at that
+  // role (tier kept), owner and tenant rules read on the edited record
   const renderableFields = useMemo(() => {
     if (!canPreviewRole) return listedFields;
 
-    const previewRoleIndex = roleHierarchy.indexOf(previewRole);
+    const previewCaller = { ...caller, role: previewRole };
+    const row = operation === 'edit' ? (defaultValues as Record<string, unknown> | undefined) : undefined;
+    const { access } = describeEntity(entity);
     return listedFields.filter(({ config }) => {
-      const fieldVisibility = config.visibility;
-      // 'hidden' fields are never shown, 'technical' ones (written: editable for the role) always
-      if (fieldVisibility === 'hidden') return false;
-      if (fieldVisibility === 'technical') return true;
-
-      const fieldRoleIndex = roleHierarchy.indexOf(
-        fieldVisibility as (typeof roleHierarchy)[number]
-      );
-      return fieldRoleIndex <= previewRoleIndex;
+      // 'technical' fields listed (written: editable for the role) are always shown
+      if (config.visibility === 'technical') return true;
+      return isFieldVisible(config.visibility, previewCaller, row, access);
     });
-  }, [listedFields, canPreviewRole, previewRole]);
+  }, [listedFields, canPreviewRole, previewRole, caller, operation, defaultValues, entity]);
 
   // Evaluate field conditions (visible/disabled/required/readonly) against live form values
   const fieldConditions = useFieldConditions(renderableFields, control);
@@ -712,15 +717,20 @@ function EntityFormRendererCore<
                 editable && !cond?.disabled && !cond?.readonly;
 
               // Show visibility badge for non-guest fields when visibility badges are enabled (admins/super only)
+              // A shorthand shows its level; audience rules (tier, owner, tenant) as text
+              const visibility = config.visibility;
               const showBadge =
-                showVisibilityBadges && config.visibility !== 'guest';
+                showVisibilityBadges && visibility !== undefined && visibility !== 'guest';
               const badgeVariant =
-                config.visibility !== 'hidden'
-                  ? visibilityBadgeVariant[config.visibility]
-                  : undefined;
+                typeof visibility !== 'string'
+                  ? 'secondary'
+                  : visibility !== 'hidden'
+                    ? visibilityBadgeVariant[visibility as Exclude<Visibility, 'hidden'>]
+                    : undefined;
               const badgeLabel =
-                roleLabels[config.visibility as keyof typeof roleLabels] ??
-                config.visibility;
+                typeof visibility !== 'string'
+                  ? describeAudience(normalizeVisibility(visibility))
+                  : (roleLabels[visibility as keyof typeof roleLabels] ?? visibility);
               // Read-only: a field the form writes from form state (computed, or an
               // input disabled by a condition), any other from the stored row
               // (editable: false, role-denied: never in form state).

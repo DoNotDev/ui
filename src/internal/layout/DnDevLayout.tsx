@@ -41,6 +41,7 @@ import Breadcrumbs from '../../components/layout/components/Breadcrumbs';
 import { GoToWrapper } from '../../routing';
 import { DEFAULT_SLOTS } from './config/defaults';
 import { presetRegistry } from './config/presets';
+import { NavigationHold } from './NavigationHold';
 import { useFixedFooterHeight } from './useFixedFooterHeight';
 import { useNavigationProgress } from './useNavigationProgress';
 import {
@@ -133,7 +134,13 @@ export const DnDevLayout = ({
   const preset = useLayout('layoutPreset');
   const routePresetOverride = useLayout('routePresetOverride');
   const isMobile = useBreakpoint('isMobileOrTablet');
-  const { app, features, customPresets, preset: configPreset } = useAppConfig();
+  const {
+    app,
+    features,
+    customPresets,
+    preset: configPreset,
+    density: configDensity,
+  } = useAppConfig();
   const debugEnabled = isDev() && features?.debug === true;
 
   // Subscribe to language changes for zone re-renders
@@ -475,7 +482,8 @@ export const DnDevLayout = ({
 
   // In-app navigation in progress (navigation store, started by useNavigate, Next links and
   // the language switch): the current page stays, main is aria-busy and the trickle progress
-  // bar shows under the header (after --dur-fast, so instant navigations show nothing).
+  // bar shows under the header (after --dur-fast, so instant navigations show nothing), until
+  // the next page has its code and its first reads (NavigationHold).
   // A change of the rendered route (path or language) ends it; the bar then completes and
   // fades out before it is removed (useNavigationProgress).
   const navigating = useNavigationStore((state) => state.navigating);
@@ -502,8 +510,12 @@ export const DnDevLayout = ({
     mainRef.current.setAttribute('data-routing-animation', routingAnimation);
   }, [pathname]);
 
+  // The app's density (appConfig.density) replaces its preset's default; a page whose
+  // route sets its own preset keeps that preset's density.
   const effectiveDensity = effectivePreset
-    ? LAYOUT_DENSITY_DEFAULTS[effectivePreset] || DENSITY.STANDARD
+    ? (!routePresetOverride && configDensity) ||
+      LAYOUT_DENSITY_DEFAULTS[effectivePreset] ||
+      DENSITY.STANDARD
     : undefined;
 
   // Mirror the preset onto <html>. Client-only by nature (documentElement is not
@@ -599,6 +611,9 @@ export const DnDevLayout = ({
       {resolvedMergedBar}
 
       <GoToWrapper />
+
+      {/* Last: the page above has rendered and started its reads */}
+      <NavigationHold route={pathname} />
     </div>
   );
 };

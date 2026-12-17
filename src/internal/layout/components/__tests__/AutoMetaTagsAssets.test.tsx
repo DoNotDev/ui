@@ -16,6 +16,8 @@ vi.mock('@donotdev/core', async () => {
     '../../../../../../core/utils/src/common/headTags'
   );
   const routeMatch = await import('../../../../../../core/utils/src/common/routeMatch');
+  // The public-or-guarded rule of the robots tag (shared with the sitemap)
+  const pageAuth = await import('../../../../../../core/utils/src/common/pageAuth');
   // The real environment and config reads
   const platform = await import(
     '../../../../../../core/utils/src/client/platformDetection'
@@ -27,6 +29,7 @@ vi.mock('@donotdev/core', async () => {
     hasLanguageUrls: languagePath.isMultilingual,
     ...headTags,
     ...routeMatch,
+    ...pageAuth,
     isClient: platform.isClient,
     getDndevConfig: config.getDndevConfig,
     isDev: () => false,

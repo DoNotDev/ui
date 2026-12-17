@@ -49,7 +49,9 @@ vi.mock('@donotdev/core', async (orig) => ({
   useTranslation: () => ({ t: translate }),
 }));
 vi.mock('../../../routing', () => ({ useNavigate: () => state.navigate }));
-vi.mock('../../../utils/useAuthSafe', () => ({ useAuthSafe: () => 'admin' }));
+vi.mock('../../../utils/useAuthSafe', () => ({
+  useAuthSafe: (key: string) => (key === 'userRole' ? 'admin' : key === 'userTier' ? 'free' : null),
+}));
 vi.mock('../useRecordBreadcrumb', () => ({ useRecordBreadcrumb: () => {} }));
 vi.mock('../../crudImports', () => ({
   isCrudModuleAvailable: true,

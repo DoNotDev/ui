@@ -9,6 +9,7 @@ import {
   referencePrefillFromQuery,
 } from '../entityParent';
 import { apartmentEntity, parentReferenceEntity as entity } from '@dndev/test-entities';
+import { callerAs } from '../../../__tests__/fixtures/callers';
 
 
 describe('entityParent', () => {
@@ -28,13 +29,13 @@ describe('entityParent', () => {
     const params = new URLSearchParams(
       'brandId=b1&name=x&ownerId=u1&__proto__=p&categoryId=c1&brandIdx=1'
     );
-    expect(referencePrefillFromQuery(entity, params, 'admin')).toEqual({
+    expect(referencePrefillFromQuery(entity, params, callerAs('admin'))).toEqual({
       brandId: 'b1',
       ownerId: 'u1',
     });
-    expect(referencePrefillFromQuery(entity, params, 'user')).toEqual({ brandId: 'b1' });
+    expect(referencePrefillFromQuery(entity, params, callerAs('user'))).toEqual({ brandId: 'b1' });
     expect(
-      referencePrefillFromQuery(entity, new URLSearchParams('brandId=<script>'), 'admin')
+      referencePrefillFromQuery(entity, new URLSearchParams('brandId=<script>'), callerAs('admin'))
     ).toEqual({});
   });
 
@@ -43,7 +44,7 @@ describe('entityParent', () => {
   it('treats a custom type with validation.reference as a reference field', () => {
     const custom = apartmentEntity;
     expect(() => assertEntityParent(custom, { field: 'owner_ref', value: 'o1' })).not.toThrow();
-    expect(referencePrefillFromQuery(custom, new URLSearchParams('owner_ref=o1'), 'admin')).toEqual({
+    expect(referencePrefillFromQuery(custom, new URLSearchParams('owner_ref=o1'), callerAs('admin'))).toEqual({
       owner_ref: 'o1',
     });
   });

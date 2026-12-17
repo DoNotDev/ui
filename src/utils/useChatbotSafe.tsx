@@ -6,7 +6,7 @@
  * @description The app's bot when `@donotdev/ai` is installed, degraded when it is not:
  * `useChatbotSafe(key)` (the bot's API or `DEGRADED_CHATBOT_API`), `isChatbotAvailable` (the
  * package is installed) and `ChatBot` (the framework mount: renders the bot only when the app
- * config has `ai.chatbot`: its launcher is in the server HTML, the bot's chunk loads on intent).
+ * config has `ai.chatbot`: the bot's chunk loads after the page, then its launcher shows).
  *
  * ## CRITICAL: DO NOT USE DYNAMIC IMPORTS for the hook
  * @see useStripeBillingSafe.ts for why the safe hook needs a sync import (Rules of Hooks).
@@ -17,14 +17,14 @@
  * @author AMBROISE PARK Consulting
  */
 
-import * as aiModule from '@donotdev/ai';
+import { useChatbot } from '@donotdev/ai';
 import type { ChatbotAPI } from '@donotdev/core';
 import { DEGRADED_CHATBOT_API } from '@donotdev/core';
 
-// Check if the real hook exists (undefined when the bundler aliased @donotdev/ai to an empty module)
+// Named import, never a namespace (it keeps the whole ai barrel in every first load). Undefined when @donotdev/ai is not installed
 const realUseChatbot:
   | (<K extends keyof ChatbotAPI>(key: K) => ChatbotAPI[K])
-  | undefined = aiModule?.useChatbot;
+  | undefined = useChatbot;
 
 /**
  * Stub that returns degraded chatbot values.
@@ -62,20 +62,6 @@ export function useChatbotSafe<K extends keyof ChatbotAPI>(
  */
 export const isChatbotAvailable = typeof realUseChatbot === 'function';
 
-// The framework mount, from the same optional module (undefined when it is aliased to an empty one).
-const ChatBotMount: typeof aiModule.ChatBotMount | undefined =
-  aiModule?.ChatBotMount;
+// The framework mount: its own module (ChatBotSafe.tsx), one import per module of an optional package.
 
-/**
- * The app's bot, mounted by the framework layouts (Vite `RootLayout`, Next
- * `NextJsAppProviders`). Renders nothing, and loads nothing, without `appConfig.ai.chatbot`, with
- * `ui: 'none'`, or without `@donotdev/ai`; else the bot's launcher, rendered in the server HTML
- * like the rest of the page, and the bot itself (`@donotdev/ai`) loaded on intent (a tap, or the
- * pointer or focus reaching the launcher).
- *
- * @returns The launcher, or nothing
- */
-export function ChatBot() {
-  if (!ChatBotMount) return null;
-  return <ChatBotMount />;
-}
+export { ChatBot } from './ChatBotSafe';

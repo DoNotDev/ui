@@ -10,7 +10,7 @@
  * @author AMBROISE PARK Consulting
  */
 
-import { useRouter } from 'next/navigation';
+import { useRouter, useServerInsertedHTML } from 'next/navigation';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 // No react-helmet-async on Next: React 19 hoists <title>/<meta>/<link> to <head>
 // natively (see HeadTags). Rendering Helmet on the server throws (`document`),
@@ -23,6 +23,7 @@ import { ReactQueryStreamedHydration } from '@tanstack/react-query-next-experime
 import {
   AppConfigProvider,
   AuthSessionProvider,
+  createTranslationRecorder,
   getI18nInstance,
   getLanguageRouting,
   getProvider,
@@ -30,14 +31,17 @@ import {
   hasProvider,
   isMultilingual,
   LanguageNavigationProvider,
+  preloadLanguage,
   QueryProviders,
   useNavigationStore,
   RequestLanguageProvider,
+  TRANSLATION_SCRIPT_ATTRIBUTE,
 } from '@donotdev/core';
 import { useConsent } from '@donotdev/core';
 import type {
   AppProvidersProps,
   LanguageNavigate,
+  LanguagePrefetch,
   LayoutFrame,
 } from '@donotdev/core';
 // Platform-specific hooks via conditional exports
@@ -133,13 +137,44 @@ function useFollowLanguage(language: string): void {
 }
 
 /**
+ * Translations of the server render for the hydration pass. The server renders from
+ * every translation; the browser JS carries only the eager namespaces. The lazy
+ * namespaces this request's render read (recorded by useTranslation) go into the HTML at
+ * each flush, as `<script type="application/json" data-dndev-i18n>` (data, never run: no
+ * CSP change), and the browser reads them before hydrating: the first paint needs no
+ * request and never shows keys.
+ *
+ * @returns The request's recorder, for RequestLanguageProvider
+ */
+function useTranslationTransfer() {
+  // One per request on the server (this component renders once per document)
+  const [recorder] = useState(createTranslationRecorder);
+  useServerInsertedHTML(() => {
+    const json = recorder.takeScriptText();
+    if (json === null) return null;
+    return (
+      <script
+        type="application/json"
+        {...{ [TRANSLATION_SCRIPT_ATTRIBUTE]: '' }}
+        dangerouslySetInnerHTML={{ __html: json }}
+      />
+    );
+  });
+  return recorder;
+}
+
+/**
  * NextJsAppProviders - Next.js platform-specific app providers
  *
  * Clean provider hierarchy with configuration via context (no prop drilling).
  *
  * Language: the URL's with 2+ languages (one URL per language), else the request's
  * (`serverCookies` / `acceptLanguage`). Language switchers navigate client-side to the
- * other language's URL (LanguageNavigationProvider, Next router).
+ * other language's URL (LanguageNavigationProvider, Next router), once its translations
+ * in use are loaded (progress bar on meanwhile); pointing at a language prefetches its
+ * page. Translations: the page's HTML carries the lazy namespaces the server render
+ * read (useTranslationTransfer); the others load per namespace when a component needs
+ * them, and the rest of the language when the browser is idle.
  *
  * Provider hierarchy:
  * 1. AppConfigProvider (configuration context)
@@ -211,12 +246,20 @@ export function NextJsAppProviders(props: NextJsAppProvidersProps) {
   // and signed-in state on both, so the first paint is final (no keys, no auth swap).
   const language = useRenderLanguage(serverCookies, acceptLanguage);
   useFollowLanguage(language);
-  // Language switchers (core) open the other language's URL through the Next router
+  const translationRecorder = useTranslationTransfer();
+  // Language switchers (core) open the other language's URL through the Next router, once
+  // the target language's translations in use are loaded (the page then switches at once)
   const router = useRouter();
   const startNavigation = useNavigationStore((state) => state.startNavigation);
-  const navigateToLanguage: LanguageNavigate = (url) => {
+  const navigateToLanguage: LanguageNavigate = (url, target) => {
     startNavigation();
-    router.push(url, { scroll: false });
+    void preloadLanguage(target).then(() =>
+      router.push(url, { scroll: false })
+    );
+  };
+  // Pointing at a language in a switcher: its page is prefetched
+  const prefetchLanguage: LanguagePrefetch = (url) => {
+    router.prefetch(url);
   };
   const notFoundDocument = useIsNotFoundDocument();
   const authSnapshot = useMemo(
@@ -240,8 +283,11 @@ export function NextJsAppProviders(props: NextJsAppProvidersProps) {
   }
 
   return (
-    <RequestLanguageProvider language={language}>
-      <LanguageNavigationProvider navigate={navigateToLanguage}>
+    <RequestLanguageProvider language={language} recorder={translationRecorder}>
+      <LanguageNavigationProvider
+        navigate={navigateToLanguage}
+        prefetch={prefetchLanguage}
+      >
         <AuthSessionProvider snapshot={authSnapshot}>
           <AppConfigProvider config={config} platform="nextjs">
             <SentryInitializer />

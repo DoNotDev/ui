@@ -49,10 +49,13 @@ vi.mock('@donotdev/core', async () => {
   const headTags = await import('../../../../../../core/utils/src/common/headTags');
   // The route matcher AutoMetaTags shares with crud
   const routeMatch = await import('../../../../../../core/utils/src/common/routeMatch');
+  // The public-or-guarded rule of the robots tag (shared with the sitemap)
+  const pageAuth = await import('../../../../../../core/utils/src/common/pageAuth');
   return {
     ...languagePath,
     ...headTags,
     ...routeMatch,
+    ...pageAuth,
     isNextJs: () => false,
     // Vite: one URL per page, in the default language (English here)
     hasLanguageUrls: () => false,

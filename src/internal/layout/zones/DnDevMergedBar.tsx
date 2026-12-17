@@ -126,6 +126,7 @@ function DnDevMergedBarComponent({
           onOpenChange={setOpen}
           title={t('sheet.navigation')}
           closeLabel={t('sheet.close')}
+          bleed
         >
           {sheetNode}
         </Sheet>

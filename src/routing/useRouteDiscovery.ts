@@ -208,7 +208,7 @@ export function useAccessibleRoutes(): RouteGroup[] {
  * - Memoized filtering of snapshot-owned routes
  * - Automatic updates when routes or auth change
  * - Same access rule as `useNavigationItems` (`useNavigableRoutes`): menu visibility,
- *   sign-in, role, then PageMeta tier and `validate` through `can.navigate` (AuthGuard's rule)
+ *   sign-in, role, then PageMeta tier (and a hand-written route's `validate`) through `can.navigate` (AuthGuard's rule)
  * - Optimized for multiple component usage
  *
  * @returns Array of navigation routes filtered by user permissions

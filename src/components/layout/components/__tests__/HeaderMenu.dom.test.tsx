@@ -59,7 +59,13 @@ vi.mock('../../../../../../core/i18n/src/utils/languageSelector', () => ({
     isLoading: false,
     mode: 'dropdown',
     otherLanguage: undefined,
+    preloadIntent: () => ({
+      onPointerEnter: () => {},
+      onFocus: () => {},
+      onTouchStart: () => {},
+    }),
   }),
+  preloadLanguage: async () => {},
 }));
 vi.mock(
   '../../../../../../core/i18n/src/hooks/useTranslation',

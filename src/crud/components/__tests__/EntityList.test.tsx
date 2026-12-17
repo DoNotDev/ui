@@ -63,7 +63,7 @@ vi.mock('../../../routing', () => ({
   useNavigate: () => vi.fn(),
 }));
 vi.mock('../../../utils/useAuthSafe', () => ({
-  useAuthSafe: () => 'admin',
+  useAuthSafe: (key: string) => (key === 'userRole' ? 'admin' : key === 'userTier' ? 'free' : null),
 }));
 vi.mock('../../crudImports', () => ({
   isCrudModuleAvailable: true,
@@ -77,6 +77,7 @@ vi.mock('../../crudImports', () => ({
   useCrud: () => ({ bulk: bulkSpy }),
   // No edit form open on a parent record: the list is standalone.
   useJoinedForm: () => null,
+  preloadFieldEditorsOnIntent: () => ({}),
   useCrudFilters: () => ({ filters: listState.filters, setFilters: listState.setFilters }),
   useCrudPageSize: () => ({ pageSize: 12, setPageSize: vi.fn() }),
   useCrudList: (_entity: unknown, options: unknown) => {
@@ -94,12 +95,12 @@ vi.mock('../../crudImports', () => ({
   },
   EntityFilters: ({
     fieldsToFilter,
-    viewerRole,
+    caller,
   }: {
     fieldsToFilter: string[];
-    viewerRole?: string;
+    caller?: { role: string };
   }) => (
-    <div data-testid="filters" data-viewer-role={viewerRole}>
+    <div data-testid="filters" data-viewer-role={caller?.role}>
       {fieldsToFilter.join(',')}
     </div>
   ),

@@ -11,20 +11,24 @@
  *   a form (`EntityFormRenderer`), then the result: a list when the output is the CRUD paging
  *   shape (one array of rows, `hasMore`, `lastVisible`; `DataTable` with the `EntityList`
  *   columns, « Load more » sends `startAfter`), a row opening in a sheet; else a detail
- *   (`EntityDisplayRenderer` of the output, each array of objects its own table);
- * - a write capability: its input as a form whose submit calls it with one idempotency key per
- *   press (kept when no server answered, so a retry is the same press), then its output.
+ *   (`EntityDisplayRenderer` of the output, each array of objects its own table). The read goes
+ *   through the query layer (`useQuery`, one key per capability, arguments and pages read, under
+ *   the provider's prefix): the overlay spinner until the first answer, the current rows kept
+ *   while other arguments or the next page load, `CrudLoadError` with a retry when it fails;
+ * - a write capability: its input as a form whose submit calls it (`useMutation`, never retried)
+ *   with one idempotency key per press (kept when no server answered, so a retry is the same
+ *   press), then its output; a completed write reads the provider's screens again.
  * Links (`actions`, `rowActions`) offer other capabilities: their screen opens in a sheet, the
  * `fixed` fields taken from the record (not asked), the `prefill` ones prefilled from it.
  * A capability the caller may not use now (absent from `list`) renders nothing. No rule here:
  * the server checks every call.
  *
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.5.0
  * @author AMBROISE PARK Consulting
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import {
   Alert,
@@ -40,10 +44,15 @@ import {
   AI_ERROR,
   DoNotDevError,
   generateUUID,
+  guestCaller,
+  useMutation,
+  useQuery,
+  useQueryClient,
   useTranslation,
 } from '@donotdev/core';
-import type { CapabilityCard, CapabilityResult } from '@donotdev/core';
+import type { CapabilityCard, CapabilityResult, Caller } from '@donotdev/core';
 
+import { CrudLoadError } from '../crud/components/CrudLoadError';
 import { EntityDisplayRenderer } from '../crud/components/EntityDisplayRenderer';
 import { EntityFormRenderer } from '../crud/components/EntityFormRenderer';
 import { entityColumns } from '../crud/components/EntityList';
@@ -57,12 +66,14 @@ import {
   toViewValues,
 } from './capabilitySchema';
 import type { CapabilityView } from './capabilitySchema';
-import { useCapabilityScreens } from './CapabilityScreens';
+import { useCapabilityReadKey, useCapabilityScreens } from './CapabilityScreens';
 
 type Data = Readonly<Record<string, unknown>>;
 
 /** No preset arguments (one object: the views keyed on them stay memoized). */
 const NONE: Data = Object.freeze({});
+/** Capability screens render their view entity as a guest (the server answered for the caller). */
+const GUEST: Caller = guestCaller();
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 /**
@@ -130,12 +141,9 @@ function linkInput(link: CapabilityLink, record: Data): { arguments: Data; defau
  * @example
  * ```tsx
  * <CapabilityScreen
- *   name="faqEntries"
- *   actions={[{ name: 'faqSync' }, { name: 'faqEntrySave' }]}
- *   rowActions={[
- *     { name: 'faqEntrySave', fixed: ['language', 'key'], prefill: ['question', 'answer'] },
- *     { name: 'faqEntryDelete', fixed: ['language', 'key'] },
- *   ]}
+ *   name="parcels"
+ *   actions={[{ name: 'parcelCreate' }]}
+ *   rowActions={[{ name: 'parcelLabel', fixed: ['parcelId'], prefill: ['weight'] }]}
  * />
  * ```
  *
@@ -223,7 +231,7 @@ function RowsTable({
       entityColumns(view.entity, [...view.names], {
         t,
         language,
-        viewerRole: 'guest',
+        caller: GUEST,
         referenceData: {},
         editing: false,
         interactive: true,
@@ -278,7 +286,10 @@ function RecordView({ view, record }: { view: CapabilityView; record: Data }) {
   );
 }
 
-/** Buttons of the links the caller may use now; the pressed one's screen in a sheet. */
+/**
+ * Buttons of the links the caller may use now; the pressed one's screen in a sheet, closed when
+ * its write completes (the write itself reads the screens again).
+ */
 function Links({
   links,
   record,
@@ -286,7 +297,7 @@ function Links({
 }: {
   links: readonly CapabilityLink[];
   record: Data;
-  onDone: () => void;
+  onDone?: () => void;
 }) {
   const { card } = useCapabilityScreens();
   // the pressed link with its input, taken from the record when pressed
@@ -314,7 +325,7 @@ function Links({
             defaults={open.defaults}
             onDone={() => {
               setOpen(null);
-              onDone();
+              onDone?.();
             }}
           />
         </Sheet>
@@ -323,70 +334,96 @@ function Links({
   );
 }
 
+/** The pages of a read read so far: its last answer, the rows of every page, the next page's cursor. */
+interface ReadPages {
+  result: Data;
+  rows: readonly Data[];
+  cursor: string | null;
+}
+
+/** What a read shows: its arguments and how many pages (« Load more » adds one). */
+interface ReadRequest {
+  args: Data;
+  pages: number;
+}
+
 /** A read capability: what is left to ask, then its list or detail. */
 function ReadScreen({ card, arguments: preset = NONE, defaults, actions = [], rowActions = [] }: ScreenProps) {
   const { t } = useTranslation(['ai', 'crud']);
   const { call } = useCapabilityScreens();
+  const queryClient = useQueryClient();
+  const readKey = useCapabilityReadKey();
   const rowsProperty = listProperty(card.outputSchema ?? NONE);
   const outputView = useMemo(() => capabilityView(card.name, card.outputSchema ?? NONE, 'output'), [card]);
   const rowsView = rowsProperty ? outputView.tables.find((table) => table.property === rowsProperty)!.view : null;
   const asks = hasInputToAsk(card.inputSchema, new Set(Object.keys(preset)));
 
-  const [args, setArgs] = useState<Data | null>(() =>
-    requiredFilled(card.inputSchema, preset) ? preset : null
+  const [request, setRequest] = useState<ReadRequest | null>(() =>
+    requiredFilled(card.inputSchema, preset) ? { args: preset, pages: 1 } : null
   );
-  const [result, setResult] = useState<Data | null>(null);
-  const [rows, setRows] = useState<readonly Data[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [openRow, setOpenRow] = useState<number | null>(null);
-  const run = useRef(0);
 
-  /** Reads one page (`after`: the previous page's `lastVisible`), or the detail. */
-  const read = useCallback(
-    async (current: Data, after: string | null) => {
-      const id = ++run.current;
-      setLoading(true);
-      setFailed(false);
-      try {
-        const answer: CapabilityResult = await call(card.name, after ? { ...current, startAfter: after } : current);
-        if (id !== run.current) return;
-        if (answer.resultType !== 'complete' || 'isError' in answer || !isRecord(answer.structuredContent)) {
-          setFailed(true);
-          return;
-        }
-        const content = answer.structuredContent;
-        setResult(content);
-        if (rowsProperty) {
-          const page = Array.isArray(content[rowsProperty]) ? content[rowsProperty].filter(isRecord) : [];
-          setRows((previous) => (after ? [...previous, ...page] : page));
-          setCursor(content.hasMore === true && typeof content.lastVisible === 'string' ? content.lastVisible : null);
-        }
-      } catch (error) {
-        serverCodeOf(error);
-        if (id === run.current) setFailed(true);
-      } finally {
-        if (id === run.current) setLoading(false);
-      }
-    },
-    [call, card.name, rowsProperty]
-  );
+  const keyOf = ({ args, pages }: ReadRequest) => [...readKey, card.name, args, pages];
 
-  useEffect(() => {
-    if (args) void read(args, null);
-  }, [args, read]);
-
-  const reload = () => {
-    if (args) void read(args, null);
+  /**
+   * Reads the given pages: the ones before from the cache (read again when stale: after a
+   * write), then the last one after their cursor (`startAfter`). A detail is one page.
+   */
+  const readPages = async (current: ReadRequest): Promise<ReadPages> => {
+    const before =
+      current.pages > 1
+        ? await queryClient.fetchQuery<ReadPages>({
+            queryKey: keyOf({ args: current.args, pages: current.pages - 1 }),
+            queryFn: () => readPages({ args: current.args, pages: current.pages - 1 }),
+            // the pages already read stay until a write invalidates them
+            staleTime: Infinity,
+          })
+        : null;
+    if (before && before.cursor === null) return before;
+    const answer: CapabilityResult = await call(
+      card.name,
+      before ? { ...current.args, startAfter: before.cursor } : current.args
+    );
+    if (answer.resultType !== 'complete' || 'isError' in answer || !isRecord(answer.structuredContent)) {
+      throw new Error(`[ui] The read capability ${card.name} answered no record (${answer.resultType})`);
+    }
+    const content = answer.structuredContent;
+    if (!rowsProperty) return { result: content, rows: [], cursor: null };
+    const rows = content[rowsProperty];
+    return {
+      result: content,
+      rows: [...(before?.rows ?? []), ...(Array.isArray(rows) ? rows.filter(isRecord) : [])],
+      cursor: content.hasMore === true && typeof content.lastVisible === 'string' ? content.lastVisible : null,
+    };
   };
+
+  const read = useQuery<ReadPages>({
+    queryKey: request ? keyOf(request) : [...readKey, card.name, null],
+    // why: enabled only with a request
+    queryFn: () => readPages(request!),
+    enabled: request !== null,
+    // other arguments or the next page: the current rows stay while they load
+    placeholderData: (previous) => previous,
+    // a screen shows the server's data now: read on every mount (the cached answer shows meanwhile)
+    refetchOnMount: 'always',
+  });
+
+  // a failed « Load more »: the pages already read stay (cached by the failed read), the error with them
+  const earlier =
+    read.error && request && request.pages > 1
+      ? queryClient.getQueryData<ReadPages>(keyOf({ args: request.args, pages: request.pages - 1 }))
+      : undefined;
+  const data = read.data ?? earlier;
+  const result = data?.result ?? null;
+  const rows = data?.rows ?? [];
   const record: Data = { ...preset, ...(rowsProperty ? {} : (result ?? {})) };
   const row = openRow === null ? null : rows[openRow];
 
   return (
     <Stack gap="medium">
+      {read.isLoading ? <Spinner overlay /> : null}
       {card.description ? <Text variant="muted">{card.description}</Text> : null}
-      <Links links={actions} record={record} onDone={reload} />
+      <Links links={actions} record={record} />
       {asks ? (
         <InputForm
           card={card}
@@ -394,25 +431,23 @@ function ReadScreen({ card, arguments: preset = NONE, defaults, actions = [], ro
           defaults={defaults}
           submitText={t('chatbotAdmin.show')}
           onSubmit={async (next) => {
-            setArgs(next);
+            setRequest({ args: next, pages: 1 });
           }}
         />
       ) : null}
-      {failed ? (
-        <Stack gap="tight" align="start">
-          <Text variant="muted">{t('chatbotAdmin.error')}</Text>
-          <Button variant="outline" onClick={reload}>
-            {t('chatbotAdmin.retry')}
-          </Button>
-        </Stack>
+      {read.error ? (
+        <CrudLoadError error={read.error} entity={card.title} onRetry={() => read.refetch()} />
       ) : null}
-      {loading && !result ? <Spinner /> : null}
       {result && rowsView ? (
         <Stack gap="medium">
           <RowsTable view={rowsView} rows={rows} onOpen={setOpenRow} />
-          {cursor ? (
+          {data?.cursor && !read.error ? (
             <Stack direction="row">
-              <Button variant="outline" loading={loading} onClick={() => args && void read(args, cursor)}>
+              <Button
+                variant="outline"
+                loading={read.isFetching}
+                onClick={() => setRequest((current) => current && { args: current.args, pages: current.pages + 1 })}
+              >
                 {t('chatbotAdmin.more')}
               </Button>
             </Stack>
@@ -428,14 +463,7 @@ function ReadScreen({ card, arguments: preset = NONE, defaults, actions = [], ro
         >
           <Stack gap="large">
             <RecordView view={rowsView!} record={row} />
-            <Links
-              links={rowActions}
-              record={{ ...preset, ...row }}
-              onDone={() => {
-                setOpenRow(null);
-                reload();
-              }}
-            />
+            <Links links={rowActions} record={{ ...preset, ...row }} onDone={() => setOpenRow(null)} />
           </Stack>
         </Sheet>
       ) : null}
@@ -447,17 +475,30 @@ function ReadScreen({ card, arguments: preset = NONE, defaults, actions = [], ro
 function WriteScreen({ card, arguments: preset = NONE, defaults, actions = [], onDone }: ScreenProps) {
   const { t } = useTranslation(['ai', 'crud']);
   const { call } = useCapabilityScreens();
+  const queryClient = useQueryClient();
+  const readKey = useCapabilityReadKey();
   const outputView = useMemo(() => capabilityView(card.name, card.outputSchema ?? NONE, 'output'), [card]);
   // The key of the last press, kept until a server answers: a retry is the same press
   const key = useRef<string | null>(null);
   const [done, setDone] = useState<{ record: Data | null; text: string } | null>(null);
+  const write = useMutation<CapabilityResult, unknown, { args: Data; idempotencyKey: string }>({
+    mutationFn: ({ args, idempotencyKey }) => call(card.name, args, idempotencyKey),
+    // a repeated write is the server's to refuse (same key), never the client's to send
+    retry: false,
+    onSuccess: (answer) => {
+      // a completed or queued write changes what the screens read: read them again
+      if (answer.resultType === 'task' || (answer.resultType === 'complete' && !('isError' in answer))) {
+        void queryClient.invalidateQueries({ queryKey: readKey });
+      }
+    },
+  });
 
   const submit = async (args: Record<string, unknown>) => {
     setDone(null);
     key.current ??= generateUUID();
     let answer: CapabilityResult;
     try {
-      answer = await call(card.name, args, key.current);
+      answer = await write.mutateAsync({ args, idempotencyKey: key.current });
     } catch (error) {
       const code = serverCodeOf(error);
       // no server answered, or the first press still runs: the next press retries it
@@ -483,7 +524,7 @@ function WriteScreen({ card, arguments: preset = NONE, defaults, actions = [], o
   return (
     <Stack gap="medium">
       {card.description ? <Text variant="muted">{card.description}</Text> : null}
-      <Links links={actions} record={preset} onDone={() => undefined} />
+      <Links links={actions} record={preset} />
       <InputForm card={card} preset={preset} defaults={defaults} submitText={card.title} onSubmit={submit} />
       {done ? (
         <Stack gap="medium">

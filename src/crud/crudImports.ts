@@ -2,58 +2,99 @@
 
 /**
  * @fileoverview Safe import hub for @donotdev/crud
- * @description Single module-level import using the proven `import * as` pattern.
- * When crud is not installed, Vite aliases it to an empty module — all extractions
- * resolve to `undefined`. This is immutable: the decision is made once at module load.
+ * @description Named imports of `@donotdev/crud`, re-exported. Named (not `import * as`):
+ * a namespace import keeps the whole crud barrel, field editors included, in every first
+ * load; a named import lets the bundler keep only what is used. When crud is not installed,
+ * the bundler aliases it to an empty module (Next: `empty.cjs`; Vite: a stand-in exporting
+ * `OPTIONAL_STAND_INS['@donotdev/crud']` as `undefined`, packages/core/config/utils/optionalStandIns.js) — every name is `undefined`.
+ * This is immutable: the decision is made once at module load. Every name imported here
+ * must be in `OPTIONAL_STAND_INS['@donotdev/crud']` (a unit test scans for it).
  *
  * Components import from here instead of directly from '@donotdev/crud'.
  * Type-only imports (`import type`) can still go directly to '@donotdev/crud'.
  *
  * @see useCrudSafe.ts — same pattern, proven in production
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.0.25
  * @author AMBROISE PARK Consulting
  */
 
-import * as crudModule from '@donotdev/crud';
+import {
+  useEntityForm,
+  useFormStore,
+  FormNavigationProvider,
+  useFormError,
+  useFieldConditions,
+  useCrud,
+  useCrudList,
+  useCrudDoc,
+  useCrudCardList,
+  useEntityFavorites,
+  useCrudFilters,
+  useCrudPageSize,
+  useEntityWorkflow,
+  useReferenceResolver,
+  useChildRows,
+  useJoinedForm,
+  DisplayFieldRenderer,
+  FormFieldRenderer,
+  UploadProvider,
+  EntityFilters,
+  CrudCard,
+  DisplayThumbnail,
+  translateFieldLabel,
+  formatValue,
+  translateLabel,
+  applyFilters,
+  applySearch,
+  callerMay,
+  preloadFieldEditorsOnIntent,
+  useIdleAppFieldEditors,
+} from '@donotdev/crud';
 
-/** true when @donotdev/crud resolved with real exports */
-export const isCrudModuleAvailable = typeof crudModule?.useCrud === 'function';
+export { isCrudModuleAvailable } from './crudAvailable';
 
 // --- Hooks ---
-export const useEntityForm = crudModule?.useEntityForm;
-export const useFormStore = crudModule?.useFormStore;
+export { useEntityForm };
+export { useFormStore };
 /** Router placeholder for useEntityForm's leave-on-save (filled by UIProviders). */
-export const FormNavigationProvider = crudModule?.FormNavigationProvider;
+export { FormNavigationProvider };
 /** Subscribe to the existing submission error without duplicating form state. */
-export const useFormError = crudModule?.useFormError;
-export const useFieldConditions = crudModule?.useFieldConditions;
-export const useCrud = crudModule?.useCrud;
-export const useCrudList = crudModule?.useCrudList;
-export const useCrudDoc = crudModule?.useCrudDoc;
-export const useCrudCardList = crudModule?.useCrudCardList;
-export const useEntityFavorites = crudModule?.useEntityFavorites;
-export const useCrudFilters = crudModule?.useCrudFilters;
-export const useCrudPageSize = crudModule?.useCrudPageSize;
-export const useEntityWorkflow = crudModule?.useEntityWorkflow;
-export const useReferenceResolver = crudModule?.useReferenceResolver;
+export { useFormError };
+export { useFieldConditions };
+export { useCrud };
+export { useCrudList };
+export { useCrudDoc };
+export { useCrudCardList };
+export { useEntityFavorites };
+export { useCrudFilters };
+export { useCrudPageSize };
+export { useEntityWorkflow };
+export { useReferenceResolver };
 /** Child rows of a record, joined to the form open on it (EntityList with `parent`). */
-export const useChildRows = crudModule?.useChildRows;
+export { useChildRows };
 /** The edit form open on a parent record that its child rows join, or null. */
-export const useJoinedForm = crudModule?.useJoinedForm;
+export { useJoinedForm };
 
 // --- Components ---
-export const DisplayFieldRenderer = crudModule?.DisplayFieldRenderer;
-export const FormFieldRenderer = crudModule?.FormFieldRenderer;
-export const UploadProvider = crudModule?.UploadProvider;
-export const EntityFilters = crudModule?.EntityFilters;
-export const CrudCard = crudModule?.CrudCard;
+export { DisplayFieldRenderer };
+export { FormFieldRenderer };
+export { UploadProvider };
+export { EntityFilters };
+export { CrudCard };
 /** First-picture thumbnail (string, Picture or Picture[]): detail header image. */
-export const DisplayThumbnail = crudModule?.DisplayThumbnail;
+export { DisplayThumbnail };
 
 // --- Utils ---
-export const translateFieldLabel = crudModule?.translateFieldLabel;
-export const formatValue = crudModule?.formatValue;
-export const translateLabel = crudModule?.translateLabel;
-export const applyFilters = crudModule?.applyFilters;
-export const applySearch = crudModule?.applySearch;
+export { translateFieldLabel };
+export { formatValue };
+export { translateLabel };
+export { applyFilters };
+export { applySearch };
+export { callerMay };
+
+// --- Field editors (lazy chunks, loaded ahead of the form) ---
+/** Props for a control that opens a form on an entity: its editors start loading on intent. */
+export { preloadFieldEditorsOnIntent };
+/** Queue the editors of the app's entity field types for when the browser is idle. */
+export { useIdleAppFieldEditors };

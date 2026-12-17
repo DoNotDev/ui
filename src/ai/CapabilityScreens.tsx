@@ -3,31 +3,38 @@
 
 /**
  * @fileoverview The capability screens' provider: what this caller may use now, and the calls
- * @description One `ai/list` (with the cards' output schemas) for the screens under it, read on mount and again on every user or
- * language change (the server's adoption rule decides the context): the screens show only the
- * capabilities it lists for this caller (gating is the server's `when`; the browser evaluates
- * none). Every call goes through the chatbot store's transport to the capability endpoint, never
- * to a table. A signed-in caller's calls name no context: they are not chat turns (the server logs
- * none, so the admin's own screens never show up in the conversations or the statistics). A
- * guest is known by its context alone: its calls name the listed one. Without `@donotdev/ai` the
+ * @description One `ai/list` (with the cards' output schemas) for the screens under it, read
+ * through the framework query layer (`useQuery`, key `['ai-capability', function, user, language,
+ * 'list']`): on mount and again on every user or language change (the server's adoption rule
+ * decides the context). The screens show only the capabilities it lists for this caller (gating
+ * is the server's `when`; the browser evaluates none). Every call goes through the chatbot store's
+ * transport to the capability endpoint, never to a table. A signed-in caller's calls name no
+ * context: they are not chat turns (the server logs none). A guest is known by its context alone:
+ * its calls name the listed one. The screens' reads are cached under the same key prefix
+ * (`'read'`), and a completed write invalidates them. While the first list loads, the overlay
+ * spinner; a failed list, the CRUD load error with a retry. Without `@donotdev/ai` the
  * framework's disabled-feature notice; without the `ai` function (the list answers not-found)
  * the translated not-configured notice.
  *
- * @version 0.1.0
+ * @version 0.2.0
  * @since 0.5.0
  * @author AMBROISE PARK Consulting
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 
-import { Alert, Button, Spinner, Stack, Text } from '@donotdev/components';
-import { DoNotDevError, ERROR_CODES, useTranslation } from '@donotdev/core';
+import { Alert, Spinner } from '@donotdev/components';
+import { DoNotDevError, ERROR_CODES, useQuery, useTranslation } from '@donotdev/core';
 import type { CapabilityCard, CapabilityResult, ListResult } from '@donotdev/core';
 
 import FeatureDisabled from '../components/common/FeatureDisabled';
+import { CrudLoadError } from '../crud/components/CrudLoadError';
 import { useAuthSafe } from '../utils/useAuthSafe';
 import { createCallableTransport, isAIModuleAvailable } from './aiImports';
+
+/** First element of every capability screen query key. */
+const CAPABILITY_QUERY = 'ai-capability';
 
 /** What the screens under a {@link CapabilityScreens} read. */
 export interface CapabilityScreensValue {
@@ -44,7 +51,19 @@ export interface CapabilityScreensValue {
   ): Promise<CapabilityResult>;
 }
 
-const CapabilityScreensContext = createContext<CapabilityScreensValue | null>(null);
+/** The provider's value and the key prefix of its screens' queries (function, user, language). */
+interface CapabilityScreensScope {
+  value: CapabilityScreensValue;
+  queryKey: readonly unknown[];
+}
+
+const CapabilityScreensContext = createContext<CapabilityScreensScope | null>(null);
+
+function useScope(): CapabilityScreensScope {
+  const scope = useContext(CapabilityScreensContext);
+  if (!scope) throw new Error('[ui] A capability screen renders inside <CapabilityScreens>');
+  return scope;
+}
 
 /**
  * The listed capabilities and the call, for a capability screen.
@@ -53,9 +72,19 @@ const CapabilityScreensContext = createContext<CapabilityScreensValue | null>(nu
  * @throws {Error} Outside a {@link CapabilityScreens}
  */
 export function useCapabilityScreens(): CapabilityScreensValue {
-  const value = useContext(CapabilityScreensContext);
-  if (!value) throw new Error('[ui] A capability screen renders inside <CapabilityScreens>');
-  return value;
+  return useScope().value;
+}
+
+/**
+ * The key of a capability screen's read: one query per capability, arguments and pages read, under
+ * the provider's prefix (`[...prefix, 'read']` is what a write invalidates). Internal to the
+ * screens (not exported by the package).
+ *
+ * @returns The prefix of the screens' read keys, `['ai-capability', function, user, language, 'read']`
+ * @throws {Error} Outside a {@link CapabilityScreens}
+ */
+export function useCapabilityReadKey(): readonly unknown[] {
+  return [...useScope().queryKey, 'read'];
 }
 
 /** Props of {@link CapabilityScreens}. */
@@ -71,14 +100,14 @@ export interface CapabilityScreensProps {
  * @example
  * ```tsx
  * <CapabilityScreens>
- *   <CapabilityScreen name="reports" rowActions={[{ name: 'reportReply', fixed: ['reportId'] }]} />
+ *   <CapabilityScreen name="orders" />
  * </CapabilityScreens>
  * ```
  *
  * @param props - Function name, the screens
- * @returns The screens once listed, a spinner, the read error with a retry, or the
- *   disabled-feature notice without `@donotdev/ai`, the not-configured notice without the `ai`
- *   function
+ * @returns The screens once listed, the overlay spinner while the first list loads, the CRUD
+ *   load error with a retry, the disabled-feature notice without `@donotdev/ai`, or the
+ *   not-configured notice without the `ai` function
  */
 export function CapabilityScreens(props: CapabilityScreensProps) {
   if (!isAIModuleAvailable) return <AIUnavailable />;
@@ -99,54 +128,39 @@ function ListedCapabilities({ functionName, children }: CapabilityScreensProps) 
   const { t, language } = useTranslation('ai');
   const userId = useAuthSafe('user')?.id ?? null;
   // why: isAIModuleAvailable guarantees the factory (checked by the parent)
-  const transport = useMemo(() => createCallableTransport!(functionName), [functionName]);
+  const client = useMemo(() => createCallableTransport!(functionName), [functionName]);
   // The context is resumed from one list to the next; the server decides (adoption)
   const contextId = useRef<string | null>(null);
-  const [list, setList] = useState<ListResult | null>(null);
-  // why the list failed: the ai function is not there (`notConfigured`), or another error
-  const [failed, setFailed] = useState<'notConfigured' | 'error' | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const queryKey = [CAPABILITY_QUERY, functionName ?? null, userId, language] as const;
 
-  useEffect(() => {
-    let current = true;
-    setList(null);
-    setFailed(null);
-    transport.list({ contextId: contextId.current, language, outputSchemas: true }).then(
-      (result) => {
-        if (!current) return;
+  const list = useQuery<ListResult | null>({
+    queryKey: [...queryKey, 'list'],
+    // null: the `ai` function is not there (not-found), a final answer, not an error
+    queryFn: async () => {
+      try {
+        const result = await client.list({ contextId: contextId.current, language, outputSchemas: true });
         contextId.current = result.contextId;
-        setList(result);
-      },
-      (error: unknown) => {
-        if (!current) return;
-        const missing = error instanceof DoNotDevError && error.code === ERROR_CODES.NOT_FOUND;
-        setFailed(missing ? 'notConfigured' : 'error');
+        return result;
+      } catch (error) {
+        if (error instanceof DoNotDevError && error.code === ERROR_CODES.NOT_FOUND) return null;
+        throw error;
       }
-    );
-    return () => {
-      current = false;
-    };
-  }, [transport, language, userId, attempt]);
-
-  const call = useCallback<CapabilityScreensValue['call']>(
-    (name, args, idempotencyKey) => {
-      // why: a screen renders only once listed: the context is set
-      const context = userId === null ? { contextId: contextId.current! } : {};
-      return transport.call(name, { ...context, language, arguments: args }, idempotencyKey);
     },
-    [transport, language, userId]
-  );
+    // what this caller may use now: read on every mount (the cached list shows meanwhile)
+    refetchOnMount: 'always',
+  });
 
-  const value = useMemo<CapabilityScreensValue | null>(
-    () =>
-      list && {
-        card: (name) => list.capabilities.find((c) => c.name === name && !c.browser),
-        call,
-      },
-    [list, call]
-  );
-
-  if (failed === 'notConfigured') {
+  if (list.isLoading) return <Spinner overlay />;
+  if (list.error) {
+    return (
+      <CrudLoadError
+        error={list.error}
+        entity={t('chatbotAdmin.capabilityList')}
+        onRetry={() => list.refetch()}
+      />
+    );
+  }
+  if (!list.data) {
     return (
       <Alert
         variant="error"
@@ -155,18 +169,16 @@ function ListedCapabilities({ functionName, children }: CapabilityScreensProps) 
       />
     );
   }
-  if (failed) {
-    return (
-      <Stack gap="tight" align="start">
-        <Text variant="muted">{t('chatbotAdmin.error')}</Text>
-        <Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>
-          {t('chatbotAdmin.retry')}
-        </Button>
-      </Stack>
-    );
-  }
-  if (!value) return <Spinner />;
+  const listed = list.data;
+  const value: CapabilityScreensValue = {
+    card: (name) => listed.capabilities.find((c) => c.name === name && !c.browser),
+    call: (name, args, idempotencyKey) => {
+      // a guest's calls name the listed context; a signed-in caller's none (not chat turns)
+      const context = userId === null ? { contextId: listed.contextId } : {};
+      return client.call(name, { ...context, language, arguments: args }, idempotencyKey);
+    },
+  };
   return (
-    <CapabilityScreensContext.Provider value={value}>{children}</CapabilityScreensContext.Provider>
+    <CapabilityScreensContext.Provider value={{ value, queryKey }}>{children}</CapabilityScreensContext.Provider>
   );
 }

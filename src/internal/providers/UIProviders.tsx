@@ -34,7 +34,11 @@ import type { FormNavigation } from '@donotdev/crud';
 // Platform-specific hooks via conditional exports
 import { useNavigate, useRoutePath } from '@donotdev/ui/routing/hooks';
 
-import { FormNavigationProvider, isCrudModuleAvailable } from '../../crud/crudImports';
+import {
+  FormNavigationProvider,
+  isCrudModuleAvailable,
+  useIdleAppFieldEditors,
+} from '../../crud/crudImports';
 import { Link } from '../../routing/Link';
 import { getParentRoutePath } from '../../routing/parentRoute';
 
@@ -59,6 +63,8 @@ function UIGlobalErrorFallback(
  * changes, so forms do not re-render on navigation because of it.
  */
 function FormNavigationBridge({ children }: { children: ReactNode }) {
+  // The app's lazy form editors load when the browser is idle (crud is installed here)
+  useIdleAppFieldEditors();
   const navigate = useNavigate();
   const pathname = useRoutePath();
   const latest = useRef({ navigate, pathname });

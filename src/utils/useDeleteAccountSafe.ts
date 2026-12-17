@@ -7,7 +7,7 @@
  *
  * ## CRITICAL: DO NOT USE DYNAMIC IMPORTS
  *
- * Same contract as `useAuthSafe`: sync `import * as authModule` at module level.
+ * Same contract as `useAuthSafe`: sync NAMED import (`import { useDeleteAccount }`, never a namespace: see `useAuthSafe`) at module level.
  * The branch (real hook vs stub) is decided ONCE at module load and never changes,
  * so the hook count per render is stable (Rules of Hooks).
  *
@@ -18,12 +18,12 @@
  * @author AMBROISE PARK Consulting
  */
 
-import * as authModule from '@donotdev/auth';
+import { useDeleteAccount } from '@donotdev/auth';
 import type { DeleteAccountState } from '@donotdev/auth';
 
 // Undefined if package not installed/aliased to empty module
 const realUseDeleteAccount: (() => DeleteAccountState) | undefined =
-  authModule?.useDeleteAccount;
+  useDeleteAccount;
 
 const NOOP = () => {};
 
