@@ -161,7 +161,7 @@ import { Link } from '@donotdev/ui';
 - **Card navigation:** Wrap Card in Link for clickable cards with middle-click support
 - **onClick only:** Use `onClick={() => navigate()}` for actions that don't need middle-click
 
-**Pre-configured:** Navigation menu auto-generated, sitemap auto-built (if `generateSitemap: true`).
+**Pre-configured:** Navigation menu auto-generated, sitemap auto-built (if `generateSitemap: true`). Dynamic pages are listed in the menu only while a record of theirs is open: its pages, values filled in (ROUTING.md, "A record's pages").
 
 ---
 

@@ -1,0 +1,75 @@
+/* packages/ui/src/components/layout/components/Announcement.css */
+
+/* The region takes no space: a zero-height positioned anchor in the page flow, in the
+   layout's announcement slot (first in <main>, under the header). The cards hang from it,
+   over the page, so the layout is the same with or without them. Layer --z-header inside
+   the page (the layout's navigation progress bar sits outside <main>, above it). Never
+   shrunk or stretched by main's flex column. */
+.dndev-announcement {
+  position: relative;
+  flex: 0 0 auto;
+  block-size: 0;
+  z-index: var(--z-header);
+}
+
+/* A centred column of cards, --gap-sm below the header's bottom edge, inside the Section
+   gutter. The column lets clicks through between cards. */
+.dndev-announcement-list {
+  position: absolute;
+  inset-block-start: var(--gap-sm);
+  inset-inline: var(--section-gutter);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-sm);
+  pointer-events: none;
+}
+
+/* One card: icon, message, dismiss button, on the floating surface (.dndev-floating: colours,
+   variants, border, radius, elevation). As wide as its message, up to a readable line (the
+   docs content width). The icon takes the card's text colour. */
+.dndev-announcement-item {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  max-inline-size: min(100%, var(--content-width-docs));
+  padding-block: var(--gap-sm);
+  padding-inline: var(--gap-md) var(--gap-sm);
+}
+
+.dndev-announcement-icon {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.dndev-announcement-message {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.dndev-announcement-dismiss {
+  flex-shrink: 0;
+}
+
+/* The dismissed messages: a row of round show-again buttons at the end of the column, under
+   the open cards (never over one). */
+.dndev-announcement-closed {
+  align-self: flex-end;
+  display: flex;
+  gap: var(--gap-sm);
+}
+
+/* One show-again button: the message's icon on its card's floating surface, round (the
+   button's hover and focus ring follow the circle). */
+.dndev-announcement-show {
+  pointer-events: auto;
+  display: flex;
+  padding: 0;
+  border-radius: var(--radius-full);
+  overflow: visible;
+
+  & > .dndev-button {
+    border-radius: inherit;
+  }
+}

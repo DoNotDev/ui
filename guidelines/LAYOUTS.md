@@ -229,7 +229,14 @@ layout={{
 }}
 ```
 
-**Available slots:** `header.start/center/end`, `sidebar.top/content/bottom`, `footer`, `mergedbar` (mobile nav).
+**Available slots:** `header.start/center/end`, `sidebar.top/content/bottom`, `footer`, `mergedbar` (mobile nav), `announcement`.
+
+**Announcement slot:** `announcement` is rendered first in `<main>`, directly under the header, on every preset and every page. It takes the room its content takes, and nothing when unset or when its content renders nothing. Put the framework's floating `Announcement` in it (no room, no layout shift, dismiss and show again built in), or the app's own bar (in the page flow, its own height).
+```tsx
+layout={{
+  announcement: () => <Announcement items={items} />,
+}}
+```
 
 ---
 

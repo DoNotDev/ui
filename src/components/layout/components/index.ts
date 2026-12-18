@@ -9,6 +9,8 @@
  * @author AMBROISE PARK Consulting
  */
 
+export { default as Announcement } from './Announcement';
+export type { AnnouncementItem, AnnouncementProps } from './Announcement';
 export { default as AppBranding } from './header/AppBranding';
 export { default as AppIcon } from './header/AppIcon';
 export { default as AppTitle } from './header/AppTitle';

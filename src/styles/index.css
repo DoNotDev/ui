@@ -24,6 +24,9 @@
 /* HeaderMenu - controls inline from laptop up, hamburger below */
 @import '../components/layout/components/header/HeaderMenu.css';
 
+/* Announcement - floating site-wide messages in the layout's announcement slot */
+@import '../components/layout/components/Announcement.css';
+
 /* Trans (@donotdev/core): the colour tags of translation strings (<accent>, <primary>…). Here,
    in the stylesheet, so the server HTML paints them on the first frame. !important and the text
    fill override a gradient heading's transparent text. */

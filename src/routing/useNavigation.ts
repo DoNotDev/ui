@@ -10,12 +10,14 @@
  * @author AMBROISE PARK Consulting
  */
 
-import { useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 import type { NavigationRoute } from '@donotdev/core';
 import {
   filterNavigationRoutes,
   getNavigationRoutesSnapshot,
+  getRoutes,
+  recordNavigationRoutes,
   useNavigationStore,
   useTranslation,
 } from '@donotdev/core';
@@ -59,10 +61,7 @@ export interface NavigationItem extends NavigationRoute {
  * @internal
  */
 export function useNavigableRoutes(): NavigationRoute[] {
-  const user = useAuthSafe('user');
-  const can = useAuthSafe('can');
-  const authenticated = !!user;
-  const role = user?.role || USER_ROLES.GUEST;
+  const navigable = useNavigableFilter();
   // The app's routes from the first render on, server included: the store's once
   // initialized, else the build-time route mapping's (same array). Never live getters.
   const allRoutes = useSyncExternalStore(
@@ -71,16 +70,24 @@ export function useNavigableRoutes(): NavigationRoute[] {
     getNavigationRoutesSnapshot
   );
 
-  return useMemo(
-    () =>
-      filterNavigationRoutes(allRoutes, { authenticated, role }).filter(
-        (route) => {
-          if (typeof route.auth !== 'object') return true;
-          const { tier, validate } = route.auth;
-          return !tier && !validate ? true : can.navigate({ tier, validate });
-        }
-      ),
-    [allRoutes, authenticated, role, can]
+  return useMemo(() => navigable(allRoutes), [allRoutes, navigable]);
+}
+
+/** The rule of {@link useNavigableRoutes}, for any list of routes (the record's pages too). */
+function useNavigableFilter(): (routes: NavigationRoute[]) => NavigationRoute[] {
+  const user = useAuthSafe('user');
+  const can = useAuthSafe('can');
+  const authenticated = !!user;
+  const role = user?.role || USER_ROLES.GUEST;
+
+  return useCallback(
+    (routes: NavigationRoute[]) =>
+      filterNavigationRoutes(routes, { authenticated, role }).filter((route) => {
+        if (typeof route.auth !== 'object') return true;
+        const { tier, validate } = route.auth;
+        return !tier && !validate ? true : can.navigate({ tier, validate });
+      }),
+    [authenticated, role, can]
   );
 }
 
@@ -94,6 +101,10 @@ export function useNavigableRoutes(): NavigationRoute[] {
  * Labels are each page's `<namespace>:title` in the UI language: the hook loads the
  * routes' page namespaces (a build loads them lazily), so menus and the 404 suggestions
  * never fall back to the file-derived English names.
+ * The app's pages come first, then, on a record's page (`/clients/abc/...`), that record's
+ * pages (`recordNavigationRoutes` in core: the `:param` pages under the same record, its
+ * values filled in), each list by `menuOrder` (PageMeta) then by label. One item at most is active
+ * ({@link activeNavigationPath}).
  *
  * @version 0.1.0
  * @since 0.0.1
@@ -111,27 +122,39 @@ export function useNavigableRoutes(): NavigationRoute[] {
 export function useNavigationItems(): NavigationItem[] {
   const pathname = useRoutePath();
   const routes = useNavigableRoutes();
+  const navigable = useNavigableFilter();
+  // The open record's pages (`/clients/:id/...` on `/clients/abc/...`): same access rule
+  const record = useMemo(
+    () => navigable(recordNavigationRoutes(getRoutes(), pathname)),
+    [navigable, pathname]
+  );
   // Labels read each route's `<namespace>:title`: their namespaces load here (lazy page
   // namespaces of a build are not loaded until asked for; without them a label falls
   // back to the file-derived English name, e.g. on the 404 page or in a menu)
-  const namespaces = useMemo(() => routeNamespaces(routes), [routes]);
+  const namespaces = useMemo(
+    () => routeNamespaces([...routes, ...record]),
+    [routes, record]
+  );
   const { t, language } = useTranslation(namespaces);
 
   return useMemo(() => {
-    return routes
-      .map((route) => ({
-        ...route,
-        label: routeLabel(route, t),
-        isActive: isRouteActive(route.path, pathname),
-        hasChildren: false,
-        children: undefined,
-      }))
-      // Alphabetical by label, in the UI language: the same order on the server render
-      // and the client (the runtime's default locale differs between them)
-      .sort((a, b) =>
-        a.label.localeCompare(b.label, language, { sensitivity: 'base' })
-      );
-  }, [routes, pathname, t, language]);
+    // The pages that give a `menuOrder` first, lowest first; then alphabetical by label, in the UI
+    // language: the same order on the server render and the client (the runtime's default locale
+    // differs between them)
+    const order = (item: NavigationItem) => item.meta?.menuOrder ?? Number.MAX_SAFE_INTEGER;
+    const inMenuOrder = (a: NavigationItem, b: NavigationItem) =>
+      order(a) - order(b) || a.label.localeCompare(b.label, language, { sensitivity: 'base' });
+    const active = activeNavigationPath([...routes, ...record].map((route) => route.path), pathname);
+    const item = (route: NavigationRoute): NavigationItem => ({
+      ...route,
+      label: routeLabel(route, t),
+      isActive: route.path === active,
+      hasChildren: false,
+      children: undefined,
+    });
+    // The app's pages, then the open record's
+    return [...routes.map(item).sort(inMenuOrder), ...record.map(item).sort(inMenuOrder)];
+  }, [routes, record, pathname, t, language]);
 }
 
 /**
@@ -197,19 +220,28 @@ function routeLabel(
 }
 
 /**
- * Determines if a route path is currently active
+ * The menu path of the current page, the one rule of every menu's active item: the deepest
+ * path the URL equals or is nested under (segment boundary; `/` matches exactly only), so
+ * one item at most is the current page (`/clients/abc` on `/clients/abc/texts` when
+ * `/clients/abc/texts` is no menu path; `/clients/abc/texts` when it is).
+ *
+ * @param paths - The menu's paths
+ * @param pathname - The current route path
+ * @returns The active path, or null when the URL is under none
+ * @internal
  */
-function isRouteActive(routePath: string, currentPath: string): boolean {
-  // Exact match for root path to prevent false positives
-  if (routePath === '/') {
-    return currentPath === '/';
+export function activeNavigationPath(
+  paths: readonly (string | undefined)[],
+  pathname: string
+): string | null {
+  let active: string | null = null;
+  for (const path of paths) {
+    if (!path) continue;
+    const matches =
+      path === '/'
+        ? pathname === '/'
+        : pathname === path || pathname.startsWith(`${path}/`);
+    if (matches && (active === null || path.length > active.length)) active = path;
   }
-
-  // Exact match first
-  if (currentPath === routePath) {
-    return true;
-  }
-
-  // Prefix match for nested routes, but ensure it's followed by a separator
-  return currentPath.startsWith(routePath + '/');
+  return active;
 }

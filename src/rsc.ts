@@ -53,6 +53,7 @@ export type {
 
 // components
 export {
+  Announcement,
   AppBranding,
   AppIcon,
   AppTitle,
@@ -81,6 +82,8 @@ export {
   ThemeToggle,
 } from './components';
 export type {
+  AnnouncementItem,
+  AnnouncementProps,
   AuthHeaderProps,
   AuthMenuProps,
   CTAButton,
@@ -145,6 +148,7 @@ export {
   NotFoundDocument,
   NotFoundPage,
   SignedInRedirect,
+  activeNavigationPath,
   createAuthConfig,
   useAuthState,
   useBack,

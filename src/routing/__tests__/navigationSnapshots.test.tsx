@@ -42,12 +42,14 @@ vi.mock('../../utils/useAuthSafe', () => ({
     return can.current;
   },
 }));
-vi.mock('@donotdev/ui/routing/hooks', () => ({ useRoutePath: () => '/zebra/child' }));
+const location = vi.hoisted(() => ({ pathname: '/zebra/child' }));
+vi.mock('@donotdev/ui/routing/hooks', () => ({ useRoutePath: () => location.pathname }));
 
 const hooks = [useNavigationItems, useAccessibleNavigationRoutes];
 const paths = (routes: NavigationRoute[]) => routes.map((route) => route.path);
 
 beforeEach(() => {
+  location.pathname = '/zebra/child';
   auth.user = null;
   auth.tier = 'free';
   useNavigationStore.getState().setCacheData({
@@ -173,4 +175,39 @@ describe.each(hooks)('%s tier gate', (useRoutes) => {
     routes.rerender();
     expect(paths(routes.result.current).sort()).toEqual(['/guest', '/open', '/pro']);
   });
+});
+
+it("lists the open record's pages after the app's, with the same access rule and one active item", () => {
+  const page = (path: string, title: string, auth: unknown = true, menuOrder?: number) => ({
+    path, component: title, importPath: `/${title}Page.tsx`, auth, meta: { title, menuOrder },
+  });
+  const mapping = [
+    page('/clients', 'Clients'),
+    page('/clients/:id', 'Overview', true, 1),
+    page('/clients/:id/texts', 'Texts'),
+    page('/clients/:id/inbox', 'Inbox', true, 2),
+    page('/clients/:id/setup', 'Setup', { role: 'admin' }),
+    page('/orders/:id', 'Order'),
+  ];
+  const previous = globalThis._DNDEV_CONFIG_;
+  globalThis._DNDEV_CONFIG_ = { routes: { mapping } } as typeof globalThis._DNDEV_CONFIG_;
+  try {
+    auth.user = { id: 'user', role: 'user' };
+    location.pathname = '/clients/abc/texts';
+    const items = renderHook(useNavigationItems);
+    // a page's `menuOrder` first, then by label
+    expect(paths(items.result.current)).toEqual(['/clients', '/clients/abc', '/clients/abc/inbox', '/clients/abc/texts']);
+    expect(items.result.current.filter((item) => item.isActive).map((item) => item.path))
+      .toEqual(['/clients/abc/texts']);
+
+    auth.user = { id: 'admin', role: 'admin' };
+    location.pathname = '/clients/abc';
+    items.rerender();
+    expect(paths(items.result.current))
+      .toEqual(['/clients', '/clients/abc', '/clients/abc/inbox', '/clients/abc/setup', '/clients/abc/texts']);
+    expect(items.result.current.filter((item) => item.isActive).map((item) => item.path))
+      .toEqual(['/clients/abc']);
+  } finally {
+    globalThis._DNDEV_CONFIG_ = previous;
+  }
 });

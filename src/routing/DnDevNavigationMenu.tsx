@@ -45,19 +45,9 @@ import { useTranslation } from '@donotdev/core';
 import { useRoutePath } from '@donotdev/ui/routing/hooks';
 
 import { Link } from './Link';
-import { useNavigationItems } from './useNavigation';
+import { activeNavigationPath, useNavigationItems } from './useNavigation';
 import type { NavigationItem } from './useNavigation';
 import { Icon } from '../components/common/icon';
-
-/**
- * Whether `path` is the current page: exact match, or the current route is
- * nested under it (segment boundary). Home (`/`) matches exactly only.
- */
-function isActivePath(path: string | undefined, pathname: string): boolean {
-  if (!path) return false;
-  if (path === '/') return pathname === '/';
-  return pathname === path || pathname.startsWith(`${path}/`);
-}
 
 /** Props for the DnDevNavigationMenu component. */
 export interface DnDevNavigationMenuProps {
@@ -121,29 +111,32 @@ export const DnDevNavigationMenu: ComponentType<DnDevNavigationMenuProps> = ({
   const containerRef = useRef<HTMLUListElement>(null);
   const [visibleCount, setVisibleCount] = useState(finalRoutes.length);
 
-  const items: NavigationMenuItem[] = useMemo(
-    () =>
-      finalRoutes.map((route) => ({
-        label: route.label,
-        path: route.path,
-        icon: <Icon icon={route.icon} fallback={LinkIcon} />,
-        active:
-          isActivePath(route.path, pathname) ||
-          (route.children?.some((child) =>
-            isActivePath(child.path, pathname)
-          ) ??
-            false),
-        children: route.children
-          ? route.children.map((child) => ({
-              label: child.label,
-              path: child.path,
-              icon: <Icon icon={child.icon} fallback={LinkIcon} />,
-              active: isActivePath(child.path, pathname),
-            }))
-          : undefined,
-      })),
-    [finalRoutes, pathname]
-  );
+  const items: NavigationMenuItem[] = useMemo(() => {
+    // one active item at most: the deepest path the URL is on, children included
+    const active = activeNavigationPath(
+      finalRoutes.flatMap((route) => [
+        route.path,
+        ...(route.children ?? []).map((child) => child.path),
+      ]),
+      pathname
+    );
+    return finalRoutes.map((route) => ({
+      label: route.label,
+      path: route.path,
+      icon: <Icon icon={route.icon} fallback={LinkIcon} />,
+      active:
+        route.path === active ||
+        (route.children?.some((child) => child.path === active) ?? false),
+      children: route.children
+        ? route.children.map((child) => ({
+            label: child.label,
+            path: child.path,
+            icon: <Icon icon={child.icon} fallback={LinkIcon} />,
+            active: child.path === active,
+          }))
+        : undefined,
+    }));
+  }, [finalRoutes, pathname]);
 
   useEffect(() => {
     if (!overflowDetection || finalRoutes.length === 0 || vertical) return;

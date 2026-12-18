@@ -570,6 +570,10 @@ export const DnDevLayout = ({
         tabIndex={-1}
         aria-busy={navigating || undefined}
       >
+        {/* The announcement slot: first in main, directly under the header. No wrapper:
+            an empty slot leaves nothing in the page. */}
+        {layout?.announcement?.()}
+
         {breadcrumbs !== 'never' && !routeHideBreadcrumbs && (
           <div className="breadcrumbs-container">
             <Breadcrumbs

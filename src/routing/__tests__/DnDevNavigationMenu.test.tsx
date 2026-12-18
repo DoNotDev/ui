@@ -7,7 +7,10 @@ vi.mock('@donotdev/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@donotdev/core')>()),
   useTranslation: () => ({ t: (_k: string, d?: string) => d ?? _k }),
 }));
-vi.mock('../useNavigation', () => ({ useNavigationItems: () => [] }));
+vi.mock('../useNavigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../useNavigation')>()),
+  useNavigationItems: () => [],
+}));
 vi.mock('../Link', () => ({
   Link: ({ children, path, ...rest }: { children?: ReactNode; path: string } & Record<string, unknown>) => (
     <a href={path} {...rest}>{children}</a>

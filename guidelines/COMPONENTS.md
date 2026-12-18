@@ -28,6 +28,7 @@
 - **SettingsMenu** - Settings menu component.
 - **ThemeToggle** - Theme toggle button component.
 - **CacheSettings** - Cache settings component.
+- **Announcement** - Site-wide messages (a shipping pause, a sale, maintenance) floating under the header, in the layout's `announcement` slot. `items: { id, message, icon?, variant? }[]` (`AnnouncementItem`; `variant` colours the card as a floating surface, e.g. `accent`). Takes no space (no layout shift), renders nothing on the server. Each message is dismissible and shrinks to a round button showing its icon, which opens it again. Dismissals live in the theme store (`useLayout('dismissedAnnouncements')`, `dismissAnnouncement(id)`, `restoreAnnouncement(id)`; persisted in the browser), so an app with its own look reuses them. Labels: `dndev` keys `announcement.label` / `.dismiss` / `.show`.
 - **Notifications** - Notifications component.
 - **FloatingLanguageSwitcher** - Floating language selector component.
 

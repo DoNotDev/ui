@@ -99,6 +99,26 @@ describe('DnDevLayout frame (server header / footer)', () => {
     );
   });
 
+  it('renders the announcement slot first in main, and nothing when it is unset', () => {
+    const frame = { header: HEADER, footer: FOOTER };
+    const withSlot = renderToStaticMarkup(
+      <DnDevLayout
+        layout={{ breadcrumbs: 'never', announcement: () => <p className="shop-notice">Closed</p> }}
+        frame={frame}
+      >
+        {page}
+      </DnDevLayout>
+    );
+    const without = renderToStaticMarkup(
+      <DnDevLayout layout={{ breadcrumbs: 'never' }} frame={frame}>
+        {page}
+      </DnDevLayout>
+    );
+    const slot = '<p class="shop-notice">Closed</p>';
+    expect(withSlot).toContain(`<main role="main" class="main" tabindex="-1">${slot}`);
+    expect(withSlot.replace(slot, '')).toBe(without);
+  });
+
   it('takes one zone from the frame and the other from the preset', () => {
     const html = renderToStaticMarkup(
       <DnDevLayout layout={{ breadcrumbs: 'never' }} frame={{ footer: FOOTER }}>
